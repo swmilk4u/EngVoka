@@ -45,6 +45,8 @@
     positions: saved.positions || {},
     wrong: saved.wrong || {},
     srs: saved.srs || {},
+    updatedAt: Number(saved.updatedAt) || 0,
+    syncUser: saved.syncUser || null,
     lastByCourse: { '700': saved.lastRound, ...saved.lastByCourse },
     pointsByCourse: { '700': Number(saved.points) || 0, '800': 0, ...saved.pointsByCourse },
   };
@@ -57,9 +59,12 @@
     next.setUTCDate(next.getUTCDate() + days);
     return next.toISOString().slice(0, 10);
   };
-  for (const [id, date] of Object.entries(data.seen)) {
-    if (!data.srs[id] && byWord.has(id)) data.srs[id] = { step: 0, due: addDays(date, 1) };
+  function backfillReviews() {
+    for (const [id, date] of Object.entries(data.seen)) {
+      if (!data.srs[id] && byWord.has(id)) data.srs[id] = { step: 0, due: addDays(date, 1) };
+    }
   }
+  backfillReviews();
 
   let page = 'home';
   let stageIndex = 0;
@@ -74,13 +79,116 @@
   const library = { search: '', stage: 'all', page: 0 };
   const studio = { stage: 0, round: 0, index: 0, format: 'wide', playing: false, ticket: 0, revealAt: 0 };
 
-  function save() {
+  let account = null;
+  const sync = window.RALLY_SYNC || { enabled: false };
+
+  function writeLocal() {
     try {
       localStorage.setItem(storageKey, JSON.stringify(data));
     } catch {
       if (hasStorage) toast('브라우저 저장 공간을 사용할 수 없어 이번 학습만 기록됩니다.');
       hasStorage = false;
     }
+  }
+
+  function save() {
+    data.updatedAt = Date.now();
+    writeLocal();
+    if (account && data.syncUser === account.id) sync.push(snapshot());
+  }
+
+  const progressKeys = ['seen', 'rounds', 'positions', 'wrong', 'srs', 'lastByCourse', 'pointsByCourse'];
+  const snapshot = () => JSON.parse(JSON.stringify({ ...data, syncUser: undefined }));
+
+  // 게스트로 쌓은 기록과 계정 기록을 합친다: 더 많이 진행한 쪽을 남긴다.
+  function mergeProgress(local, remote) {
+    const pick = (a = {}, b = {}, better) => {
+      const out = { ...a };
+      for (const [key, value] of Object.entries(b)) out[key] = key in out ? better(out[key], value) : value;
+      return out;
+    };
+    const later = (a, b) => (a > b ? a : b);
+    return {
+      ...remote,
+      seen: pick(local.seen, remote.seen, later),
+      rounds: pick(local.rounds, remote.rounds, Math.max),
+      positions: pick(local.positions, remote.positions, Math.max),
+      wrong: pick(local.wrong, remote.wrong, (a, b) => ((a.time || 0) >= (b.time || 0) ? a : b)),
+      srs: pick(local.srs, remote.srs, (a, b) => (a.step !== b.step ? (a.step > b.step ? a : b) : a.due >= b.due ? a : b)),
+      pointsByCourse: pick(local.pointsByCourse, remote.pointsByCourse, Math.max),
+      lastByCourse: { ...remote.lastByCourse, ...local.lastByCourse },
+      settings: { ...remote.settings, ...local.settings },
+      course: local.course || remote.course,
+      updatedAt: Date.now(),
+    };
+  }
+
+  function applyProgress(source) {
+    for (const key of progressKeys) data[key] = { ...(source[key] || {}) };
+    data.settings = { ...defaultSettings, ...source.settings };
+    data.course = source.course === '800' ? '800' : '700';
+    data.updatedAt = Number(source.updatedAt) || Date.now();
+    ({ stages, rounds, words } = courses[data.course]);
+    backfillReviews();
+    if (['study', 'quiz', 'result'].includes(page)) header();
+    else {
+      if (page === 'stage' && !stages[stageIndex]) stageIndex = 0;
+      render();
+    }
+  }
+
+  let syncing = false;
+  async function syncDown() {
+    if (!account || syncing) return;
+    syncing = true;
+    const uid = account.id;
+    try {
+      const remote = await sync.pull();
+      if (account?.id !== uid) return;
+      if (!remote) {
+        data.syncUser = uid;
+        save();
+        await sync.flush();
+        toast('이 기기의 학습 기록을 계정에 저장했어요.');
+      } else if (data.syncUser === uid) {
+        if ((remote.updatedAt || 0) > data.updatedAt) applyProgress(remote);
+        else if (data.updatedAt > (remote.updatedAt || 0)) { sync.push(snapshot()); await sync.flush(); }
+        writeLocal();
+      } else if (!data.syncUser) {
+        applyProgress(mergeProgress(snapshot(), remote));
+        data.syncUser = uid;
+        save();
+        await sync.flush();
+        toast('이 기기의 기록을 계정 기록과 합쳤어요.');
+      } else {
+        applyProgress(remote);
+        data.syncUser = uid;
+        writeLocal();
+        toast('계정의 학습 기록을 불러왔어요.');
+      }
+    } catch (error) {
+      console.warn('sync failed', error);
+      toast('학습 기록을 동기화하지 못했어요. 이 기기에는 저장돼요.');
+    } finally {
+      syncing = false;
+    }
+  }
+
+  function accountView() {
+    const box = document.querySelector('#account-button');
+    const panel = document.querySelector('#account-panel');
+    if (!box || !panel) return;
+    box.hidden = !sync.enabled;
+    panel.hidden = !sync.enabled;
+    if (!sync.enabled) return;
+    const name = account?.user_metadata?.full_name || account?.email || '';
+    box.textContent = account ? (name.trim()[0] || '●').toUpperCase() : '로그인';
+    box.classList.toggle('signed-in', Boolean(account));
+    box.setAttribute('aria-label', account ? `${name} 계정 · 동기화 설정` : 'Google로 로그인');
+    box.title = account ? `${name} · 기록 동기화 중` : 'Google로 로그인하면 기기 사이에 기록이 이어져요';
+    panel.innerHTML = account
+      ? `<span><strong>${safe(name)}</strong><small>Google 계정 · 기록을 기기 사이에 동기화해요</small></span><button class="button secondary compact" data-action="sign-out" type="button">로그아웃</button>`
+      : `<span><strong>계정 연결</strong><small>로그인하면 PC와 핸드폰에서 같은 기록을 이어서 볼 수 있어요</small></span><button class="button compact" data-action="sign-in" type="button">Google로 로그인</button>`;
   }
 
   function toast(message) {
@@ -252,6 +360,7 @@
     const count = mistakes().length;
     document.querySelector('#nav-mistakes').hidden = !count;
     document.querySelector('#nav-mistakes').textContent = count;
+    accountView();
   }
 
   const pageHead = (title, message) => `<header class="page-head"><h1>${title}</h1><p>${message}</p></header>`;
@@ -976,6 +1085,18 @@
     srs: () => begin(null, dueWords().slice(0, 10), { review: true, play: true, srs: true }),
     'review-play': () => begin(null, mistakes().slice(0, 10), { review: true, play: true }),
     settings: openSettings,
+    account: () => (account ? openSettings() : actions['sign-in']()),
+    'sign-in': async () => {
+      const { error } = await sync.signIn();
+      if (error) toast('로그인을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    },
+    'sign-out': async () => {
+      try { await sync.signOut(); } catch { toast('로그아웃 중 문제가 있었어요.'); }
+      account = null;
+      dialog.close();
+      header();
+      toast('로그아웃했어요. 기록은 이 기기에 남아 있어요.');
+    },
     sound: () => { data.settings.effects = !data.settings.effects; save(); header(); },
     'library-prev': () => changeLibraryPage(-1),
     'library-next': () => changeLibraryPage(1),
@@ -1110,6 +1231,20 @@
     }
   });
 
+  document.addEventListener('visibilitychange', () => {
+    if (!account) return;
+    if (document.hidden) sync.flush().catch(() => {});
+    else syncDown();
+  });
+  window.addEventListener('rally-sync-error', () => toast('학습 기록을 계정에 올리지 못했어요. 이 기기에는 저장돼요.'));
+
   render();
   window.RALLY_PRONUNCIATION.preload(stages[recommendedRound().stage].audioBank).catch(() => {});
+  if (sync.enabled) {
+    sync.start(user => {
+      account = user;
+      header();
+      if (user) syncDown();
+    });
+  }
 })();

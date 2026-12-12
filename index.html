@@ -16,6 +16,9 @@
   <script defer src="course-800.js"></script>
   <script defer src="assets/audio-loader.js"></script>
   <script defer src="video.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script defer src="supabase-config.js"></script>
+  <script defer src="sync.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -52,6 +55,7 @@
           <button id="sound-toggle" class="icon-button sound-toggle" data-action="sound" aria-label="효과음 끄기" title="게임 효과음">
             <span class="sound-icon" aria-hidden="true"></span>
           </button>
+          <button id="account-button" class="account-button" data-action="account" type="button" hidden>로그인</button>
           <button class="icon-button mobile-settings" data-action="settings" aria-label="설정" title="설정">⚙</button>
         </div>
       </header>
@@ -62,6 +66,7 @@
     <form method="dialog">
       <div class="dialog-head"><h2 id="settings-title">학습 설정</h2><button class="icon-button" aria-label="설정 닫기">×</button></div>
     </form>
+    <div id="account-panel" class="setting account-panel" hidden></div>
     <label class="setting"><span><strong>카드에서 단어 자동 재생</strong><small>직접 카드를 넘길 때와 듣기 퀴즈에 적용됩니다.</small></span><input id="auto-speak" type="checkbox"></label>
     <label class="setting"><span><strong>게임 효과음</strong><small>정답, 오답, 라운드 결과에 효과음을 재생합니다.</small></span><input id="effects" type="checkbox"></label>
     <label class="setting"><span><strong>발음 속도</strong><small>단어와 예문에 함께 적용합니다.</small></span><select id="speech-rate"><option value="0.8">0.8×</option><option value="0.9">0.9×</option><option value="1">1.0×</option><option value="1.15">1.15×</option></select></label>
