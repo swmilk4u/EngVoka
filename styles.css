@@ -373,3 +373,6 @@ input[type="search"] { flex: 1; min-width: 180px; max-width: 360px; }
   *, *::before, *::after { animation-duration: .01ms !important; }
 }
 .nonstop-toggle[aria-pressed="true"] { background: var(--pine); border-color: var(--pine); color: #fff; }
+.card-audio { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.pos-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.45em; margin-right: .4em; padding: 0 .3em; border: 1px solid currentColor; border-radius: 6px; font-size: .62em; font-weight: var(--fw-semibold); line-height: 1; vertical-align: .18em; color: var(--muted); }
+.pos-명 { color: #3f6f9f; } .pos-동 { color: #b0532f; } .pos-형 { color: #4e8a4b; } .pos-부 { color: #8a5aa8; } .pos-전, .pos-접 { color: #8a7a3f; }

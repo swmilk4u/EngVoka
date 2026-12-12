@@ -15,7 +15,7 @@
     mistakes: '오답 노트', study: '빠른 학습', quiz: '퀴즈', result: '라운드 결과', studio: '영상 스튜디오',
   };
   const storageKey = 'word-rally-v1';
-  const defaultSettings = { autoplay: true, effects: true, rate: 1, autoMode: 'both', repeat: 1, gap: 1, continuous: false, quizLimit: 15 };
+  const defaultSettings = { autoplay: true, effects: true, rate: 1, autoMode: 'full', repeat: 1, gap: 1, continuous: false, quizLimit: 15 };
   const main = document.querySelector('#main');
   const dialog = document.querySelector('#settings');
   const notice = document.querySelector('#notice');
@@ -40,6 +40,7 @@
   const data = {
     course: saved.course === '800' ? '800' : '700',
     settings: { ...defaultSettings, ...saved.settings },
+    meaningVoice: true,
     seen: saved.seen || {},
     rounds: saved.rounds || {},
     positions: saved.positions || {},
@@ -51,6 +52,8 @@
     pointsByCourse: { '700': Number(saved.points) || 0, '800': 0, ...saved.pointsByCourse },
   };
   let { stages, rounds, words } = courses[data.course];
+  // 한글 뜻 읽기가 생기기 전의 '단어 + 예문' 설정은 한 번 새 기본값으로 옮긴다.
+  if (!saved.meaningVoice && data.settings.autoMode === 'both') data.settings.autoMode = 'full';
 
   // 간격 반복: 단어마다 다음 복습 날짜(due)와 단계(step)를 기록한다.
   const reviewIntervals = [1, 3, 7, 14, 30];
@@ -126,6 +129,7 @@
   function applyProgress(source) {
     for (const key of progressKeys) data[key] = { ...(source[key] || {}) };
     data.settings = { ...defaultSettings, ...source.settings };
+    if (!source.meaningVoice && data.settings.autoMode === 'both') data.settings.autoMode = 'full';
     data.course = source.course === '800' ? '800' : '700';
     data.updatedAt = Number(source.updatedAt) || Date.now();
     ({ stages, rounds, words } = courses[data.course]);
@@ -366,6 +370,10 @@
   const pageHead = (title, message) => `<header class="page-head"><h1>${title}</h1><p>${message}</p></header>`;
   const meter = (value, max, label) => `<progress class="meter" value="${value}" max="${max}" aria-label="${label}"></progress>`;
   const back = (route, label) => `<button class="link-button back" data-action="${route}"><span aria-hidden="true">←</span> ${label}</button>`;
+  const posNames = { 명: '명사', 동: '동사', 형: '형용사', 부: '부사', 전: '전치사', 접: '접속사' };
+  const posOf = word => (word.pos ? word.pos.slice(0, 1) : window.RALLY_POS?.[word.en]) || '';
+  const posBadge = word => { const pos = posOf(word); return pos ? `<span class="pos-badge pos-${pos}" title="${posNames[pos] || pos}">${pos}</span>` : ''; };
+  const meaningText = word => `${posBadge(word)}${safe(word.ko)}`;
   const audioButton = (word, label = '발음 듣기', classes = 'secondary compact', kind = 'word') =>
     `<button class="button ${classes}" data-action="audio" data-word="${word.id}" data-kind="${kind}"><span class="sound-icon" aria-hidden="true"></span>${label}</button>`;
   const delayedTranslation = (value, tag, className) => value
@@ -483,14 +491,13 @@
     return `<section class="practice">
       ${practiceHead(run.review ? '오답 빠른 학습' : run.round.label, run.index + 1, '빠른 학습')}
       <div class="flashcard panel" aria-live="polite">
-        ${word.pos ? `<span class="type-tag">${word.pos}</span>` : ''}
         <div class="word-line">${wordVisual(word)}<h2 class="word" lang="en">${safe(word.en)}</h2></div>
-        <p class="meaning">${safe(word.ko)}</p>
-        ${audioButton(word, '단어 듣기')}
+        <p class="meaning">${meaningText(word)}</p>
+        <div class="card-audio">${audioButton(word, '단어 듣기')}${audioButton(word, '뜻 듣기', 'secondary compact', 'meaning')}</div>
         ${example(word)}
       </div>
       <div class="auto-panel panel">
-        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" role="status">${status === 'paused' ? '일시 정지' : (data.settings.autoMode === 'both' ? '단어 → 예문 → 다음 카드' : '단어 → 다음 카드') + (run.stageRun !== undefined ? ' · 스테이지 끝까지 이어서' : nonstop ? ' · 끝나면 다음 라운드' : '')}</span></div>
+        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" role="status">${status === 'paused' ? '일시 정지' : autoSummary() + (run.stageRun !== undefined ? ' · 스테이지 끝까지 이어서' : nonstop ? ' · 끝나면 다음 라운드' : '')}</span></div>
         ${run.review || run.stageRun !== undefined ? '' : `<button class="button secondary compact nonstop-toggle" data-action="nonstop" aria-pressed="${nonstop}" title="라운드가 끝나도 퀴즈 없이 다음 라운드를 이어서 재생해요">논스톱 ${nonstop ? '켜짐' : '꺼짐'}</button>`}
         <button class="button compact" data-action="auto">${automatic ? '일시 정지' : status === 'paused' ? '계속 듣기' : '▶ 자동 학습 시작'}</button>
         ${status !== 'off' ? '<button class="button secondary compact" data-action="auto-stop">중지</button>' : ''}
@@ -541,7 +548,7 @@
         </button>`).join('')}</div>
       ${answered ? `<section class="feedback ${correct ? '' : 'error'}" aria-label="해설">
         <div class="feedback-explanation">
-          <p role="status">${wordVisual(word, 'answer-visual')}<strong>${correct ? wrongStatus === 'cleared' ? '정답! 오답 노트에서 뺐어요.' : wrongStatus === 'progress' ? `정답! 한 번 더 맞히면 오답 노트에서 빠져요.` :  '정답!' : selected === 'timeout' ? '시간 초과 · 오답 노트에 담았어요.' : '오답 노트에 담았어요.'}</strong> <span lang="en">${safe(word.en)}</span> · ${safe(word.ko)}</p>
+          <p role="status">${wordVisual(word, 'answer-visual')}<strong>${correct ? wrongStatus === 'cleared' ? '정답! 오답 노트에서 뺐어요.' : wrongStatus === 'progress' ? `정답! 한 번 더 맞히면 오답 노트에서 빠져요.` :  '정답!' : selected === 'timeout' ? '시간 초과 · 오답 노트에 담았어요.' : '오답 노트에 담았어요.'}</strong> <span lang="en">${safe(word.en)}</span> · ${meaningText(word)}</p>
           ${word.example ? `<p class="feedback-example" lang="en">${highlightedExample(word)}</p>` : ''}
           ${word.translation ? `<p class="feedback-translation" lang="ko">${safe(word.translation)}</p>` : ''}
         </div>
@@ -635,7 +642,7 @@
     const stage = stages[word.stage];
     return `<div class="word-row panel">
         ${wordVisual(word, 'list-visual')}
-        <div class="word-details"><strong lang="en">${safe(word.en)}</strong><p>${safe(word.ko)}</p></div>
+        <div class="word-details"><strong lang="en">${safe(word.en)}</strong><p>${meaningText(word)}</p></div>
         ${removable && data.wrong[word.id]?.streak ? `<span class="streak-badge" title="연속 ${clearStreak}번 맞히면 오답 노트에서 빠져요">${data.wrong[word.id].streak}/${clearStreak} 맞힘</span>` : ''}
         <span class="round-status">STAGE ${pad(stage.number)}</span>
         <button class="icon-button" data-action="audio" data-word="${word.id}" aria-label="${safe(word.en)} 발음 듣기"><span class="sound-icon" aria-hidden="true"></span></button>
@@ -754,6 +761,10 @@
     }
   }
 
+  const autoParts = word => ({ full: ['word', 'meaning', 'example'], both: ['word', 'example'], word: ['word'] }[data.settings.autoMode] || ['word'])
+    .filter(kind => kind !== 'example' || word.example);
+  const autoSummary = () => ({ full: '단어 → 뜻 → 예문 → 다음 카드', both: '단어 → 예문 → 다음 카드', word: '단어 → 다음 카드' }[data.settings.autoMode] || '단어 → 다음 카드');
+
   function updateAutoStatus(message) {
     const node = main.querySelector('#auto-status');
     if (node) node.textContent = message;
@@ -774,7 +785,7 @@
     const ticket = ++auto.ticket;
     const current = () => page === 'study' && run.auto === auto && auto.status === 'playing' && auto.ticket === ticket;
     const word = run.words[run.index];
-    const parts = word.example && data.settings.autoMode === 'both' ? ['word', 'example'] : ['word'];
+    const parts = autoParts(word);
     const steps = Array.from({ length: data.settings.repeat }, () => parts).flat();
     if (auto.step >= steps.length) {
       const gap = data.settings.gap * 1000;
@@ -785,10 +796,10 @@
     }
     const kind = steps[auto.step];
     const repetition = Math.floor(auto.step / parts.length) + 1;
-    updateAutoStatus(`${kind === 'example' ? '예문' : '단어'} 듣는 중 · ${repetition}/${data.settings.repeat}회`);
-    const complete = await pronounce(word, { kind, offset: auto.offset, owner: auto });
+    updateAutoStatus(`${{ example: '예문', meaning: '뜻' }[kind] || '단어'} 듣는 중 · ${repetition}/${data.settings.repeat}회`);
+    const complete = await pronounce(word, { kind, offset: auto.offset, owner: auto, report: kind !== 'meaning' });
     if (!current()) return;
-    if (!complete) {
+    if (!complete && kind !== 'meaning') {
       pauseStudy();
       render();
       return;
@@ -1107,7 +1118,7 @@
       save();
       button.setAttribute('aria-pressed', data.settings.continuous);
       button.textContent = `논스톱 ${data.settings.continuous ? '켜짐' : '꺼짐'}`;
-      if (run.auto.status !== 'playing') updateAutoStatus(run.auto.status === 'paused' ? '일시 정지' : (data.settings.autoMode === 'both' ? '단어 → 예문 → 다음 카드' : '단어 → 다음 카드') + (data.settings.continuous ? ' · 끝나면 다음 라운드' : ''));
+      if (run.auto.status !== 'playing') updateAutoStatus(run.auto.status === 'paused' ? '일시 정지' : autoSummary() + (data.settings.continuous ? ' · 끝나면 다음 라운드' : ''));
       toast(data.settings.continuous ? '논스톱: 라운드가 끝나면 다음 라운드를 이어서 재생해요' : '논스톱을 껐어요. 라운드가 끝나면 퀴즈로 넘어가요');
     },
     'quiz-next': advanceQuiz,
