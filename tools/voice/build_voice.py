@@ -30,8 +30,18 @@ def words_for(bank):
     return json.loads(out)
 
 
+# 뜻의 ~ 자리는 '무엇'으로 읽는다(예: ~을 받을 권리가 있다 → 무엇을 받을 권리가 있다).
+TILDE_RULES = [
+    (r'~(하|해|않)', lambda m: '무엇을 ' + ('하지 않' if m.group(1) == '않' else m.group(1))),
+    (r'~로 진출', '어디로 진출'), (r'~와', '무엇과'), (r'~으?로', '무엇으로'), (r'~부로', '언제부로'), (r'~때문', '무엇 때문'),
+    (r'~라', '무엇이라'), (r'~', '무엇'),
+]
+
+
 def korean_text(text):
-    text = text.replace('~', '').replace('(', ', ').replace(')', '')
+    for pattern, repl in TILDE_RULES:
+        text = re.sub(pattern, repl, text)
+    text = text.replace('(', ', ').replace(')', '')
     return re.sub(r'\s*,\s*', ', ', text).strip(' ,')
 
 
@@ -67,6 +77,13 @@ async def clip(text, voice, work, name, limit):
 
 async def build(kind, bank):
     words = words_for(bank)
+    kept = {}
+    if kind == 'ko' and '--tilde' in sys.argv:
+        src = (VOICE_DIR / f'ko-{bank:02d}.js').read_text(encoding='utf-8')
+        kept = json.loads(src[src.index('{'):src.rindex('}') + 1])
+        all_words, words = words, [w for w in words if '~' in w['ko']]
+        if not words:
+            return
     if not words:
         sys.exit(f'묶음 {bank}에 단어가 없어요.')
     limit = asyncio.Semaphore(PARALLEL)
@@ -88,6 +105,9 @@ async def build(kind, bank):
                 failed.append(f'{key}: {error}')
 
         await asyncio.gather(*(one(word) for word in words))
+    if kept:
+        kept.update(entries)
+        entries, words = kept, all_words
     ordered = {w['audioId']: entries[w['audioId']] for w in words if w['audioId'] in entries}
     if kind == 'en':
         target = VOICE_DIR / f'stage-{bank:02d}.js'
