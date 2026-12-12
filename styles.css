@@ -376,3 +376,14 @@ input[type="search"] { flex: 1; min-width: 180px; max-width: 360px; }
 .card-audio { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .pos-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.45em; margin-right: .4em; padding: 0 .3em; border: 1px solid currentColor; border-radius: 6px; font-size: .62em; font-weight: var(--fw-semibold); line-height: 1; vertical-align: .18em; color: var(--muted); }
 .pos-명 { color: #3f6f9f; } .pos-동 { color: #b0532f; } .pos-형 { color: #4e8a4b; } .pos-부 { color: #8a5aa8; } .pos-전, .pos-접 { color: #8a7a3f; }
+.roadmap { margin: 18px 0; padding: 16px 18px; }
+.roadmap .section-title { margin-bottom: 10px; }
+.roadmap-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+.roadmap-row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, #e5e5e5); border-radius: 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.roadmap-row.current { border-color: currentColor; box-shadow: 0 0 0 1px currentColor inset; }
+.roadmap-row small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.roadmap-row.achieved small { color: #4e8a4b; font-weight: 600; }
+.roadmap-bar { height: 6px; border-radius: 99px; background: rgba(127, 127, 127, .18); overflow: hidden; }
+.roadmap-bar span { display: block; height: 100%; border-radius: inherit; background: #4e8a4b; }
+.roadmap-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+@media (max-width: 560px) { .roadmap-rows { grid-template-columns: 1fr; } }

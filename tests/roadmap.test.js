@@ -1,0 +1,13 @@
+const { load, check } = require('./harness');
+const rounds = {};
+let app = load();
+app.ctx.RALLY_STAGES.forEach(s => s.rounds.forEach(r => { rounds[r.id] = 10; }));
+app = load({ store: { rounds: { ...rounds, '11-1': 9, '11-2': 8 }, course: '700' } });
+const html = app.html();
+check('로드맵 표시', /나의 레벨 로드맵/.test(html));
+check('700 달성', /aria-label="TOEIC 700 코스 달성"/.test(html));
+check('800 2%', /aria-label="TOEIC 800 코스 2%"/.test(html), /TOEIC 800 코스 [^"]+/.exec(html)?.[0]);
+check('700 달성 후 다음 레벨 버튼', /data-course="800">다음 레벨: 800 코스/.test(html));
+app.click({ course: '800' });
+check('800으로 전환하면 지금 단계 800', /지금 단계: <strong>800 · STAGE 01 ROUND 03/.test(app.html()), /지금 단계: <strong>[^<]+/.exec(app.html())?.[0]);
+check('800은 미달성이라 다음 단계 버튼', /data-action="learn" data-round="11-3" data-resume="1">다음 단계/.test(app.html()));

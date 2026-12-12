@@ -326,6 +326,31 @@
 
   const cleared = round => (data.rounds[round.id] || 0) >= 8;
   const stageClears = stage => stage.rounds.filter(cleared).length;
+  const courseProgress = score => {
+    const cleared100 = courses[score].rounds.filter(cleared).length;
+    return { cleared: cleared100, total: courses[score].rounds.length, achieved: cleared100 === courses[score].rounds.length };
+  };
+  function roadmap(current) {
+    const rows = courseOrder.map(score => {
+      const { cleared: done, total, achieved } = courseProgress(score);
+      const percent = Math.round(done / total * 100);
+      return `<button class="roadmap-row${score === data.course ? ' current' : ''}${achieved ? ' achieved' : ''}" data-course="${score}" aria-label="TOEIC ${score} 코스 ${achieved ? '달성' : `${percent}%`}">
+        <span class="roadmap-dot" aria-hidden="true">${achieved ? '●' : score === data.course ? '◐' : '○'}</span>
+        <strong>${score}</strong>
+        <span class="roadmap-bar" aria-hidden="true"><span style="width:${percent}%"></span></span>
+        <small>${achieved ? '달성' : `${percent}%`}</small>
+      </button>`;
+    }).join('');
+    const next = courseOrder[courseOrder.indexOf(data.course) + 1];
+    const action = courseProgress(data.course).achieved && next
+      ? `<button class="button secondary compact" data-course="${next}">다음 레벨: ${next} 코스 <span aria-hidden="true">→</span></button>`
+      : `<button class="button secondary compact" data-action="learn" data-round="${current.id}" data-resume="1">다음 단계 <span aria-hidden="true">→</span></button>`;
+    return `<section class="roadmap panel" aria-labelledby="roadmap-title">
+      <div class="section-title"><h2 id="roadmap-title">나의 레벨 로드맵</h2></div>
+      <div class="roadmap-rows">${rows}</div>
+      <div class="roadmap-now"><span>지금 단계: <strong>${data.course} · STAGE ${pad(current.stage + 1)} ROUND ${pad(current.index + 1)}</strong></span>${action}</div>
+    </section>`;
+  }
   const reviewed = () => words.filter(word => data.seen[word.id]).length;
 
   function recommendedRound() {
@@ -355,7 +380,7 @@
       ? 'stages' : ['study', 'quiz', 'result'].includes(page) ? run?.srs ? 'home' : 'mistakes' : page;
     document.querySelector('#page-label').textContent = labels[page];
     document.querySelector('#course-goal').textContent = `TOEIC ${data.course}`;
-    for (const button of document.querySelectorAll('[data-course]')) {
+    for (const button of document.querySelectorAll('.course-switch [data-course]')) {
       button.setAttribute('aria-pressed', button.dataset.course === data.course);
       button.hidden = !courses[button.dataset.course];
     }
@@ -441,6 +466,7 @@
         </div>
         <img class="hero-art" src="assets/rally-mascot.webp" width="800" height="533" alt="">
       </section>
+      ${roadmap(current)}
       <div class="dashboard-grid">
         <section aria-labelledby="home-stages">
           <div class="section-title"><h2 id="home-stages">스테이지</h2><button class="link-button" data-nav="stages">전체 10단계 <span aria-hidden="true">→</span></button></div>
