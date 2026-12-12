@@ -5,7 +5,7 @@ const { load, check } = require('./harness');
   let app = load();
   app.click({ action: 'learn', round: '1-1', auto: '1' });
   check('자동 학습 상태 문구', /단어 → 뜻 → 예문/.test(app.html()), /id="auto-status"[^>]*>([^<]+)/.exec(app.html())?.[1]);
-  check('카드에 뜻 듣기 버튼', /data-kind="meaning"/.test(app.html()));
+  check('카드에 뜻 듣기 버튼 없음', !/data-kind="meaning"/.test(app.html()));
 
   app = load({ store: { settings: { autoMode: 'both' } } });
   app.click({ action: 'learn', round: '1-1' });

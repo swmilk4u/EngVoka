@@ -526,7 +526,7 @@
       <div class="flashcard panel" aria-live="polite">
         <div class="word-line">${wordVisual(word)}<h2 class="word" lang="en">${safe(word.en)}</h2></div>
         <p class="meaning">${meaningText(word)}</p>
-        <div class="card-audio">${audioButton(word, '단어 듣기')}${audioButton(word, '뜻 듣기', 'secondary compact', 'meaning')}</div>
+        ${audioButton(word, '단어 듣기')}
         ${example(word)}
       </div>
       <div class="auto-panel panel">
