@@ -454,6 +454,7 @@
         <h1>${pad(stage.number)}. ${stage.title}</h1><p>100단어 · 10라운드 · ${count}라운드 통과</p></div>${meter(count, 10, '스테이지 라운드 통과')}
       </div>
       ${count === 10 && nextStageRound(stageIndex) ? (() => { const target = nextStageRound(stageIndex); return `<div class="stage-next panel"><div><strong>이 스테이지를 모두 통과했어요</strong><small>다음은 ${pad(target.stage + 1)}. ${safe(stages[target.stage].title)} · ${safe(target.label)}</small></div><button class="button" data-action="learn" data-round="${target.id}">다음 스테이지 <span aria-hidden="true">→</span></button></div>`; })() : ''}
+      <div class="stage-auto panel"><div><strong>스테이지 자동 학습</strong><small>1~10라운드 100단어를 쉬지 않고 이어서 들어요</small></div><button class="button" data-action="stage-auto" data-index="${stageIndex}"><span aria-hidden="true">▶</span> 100단어 자동 학습</button></div>
       <div class="section-title"><h2>라운드 선택</h2></div>
       <div class="round-list">${stage.rounds.map(round => `
         <button class="round-row panel ${cleared(round) ? 'clear' : ''}" data-action="learn" data-round="${round.id}">
@@ -467,7 +468,7 @@
     const length = run.words.length;
     return `<header class="practice-head">
       ${back('exit-practice', run.srs ? '학습 홈' : run.review ? '오답 노트' : '라운드 선택')}
-      <div class="practice-title"><h1>${title}</h1><span>${run.review ? '오답 노트' : `STAGE ${pad(run.round.stage + 1)} · ROUND ${pad(run.round.index + 1)}`}</span></div>
+      <div class="practice-title"><h1>${title}</h1><span>${run.review ? '오답 노트' : `STAGE ${pad(run.round.stage + 1)} · ROUND ${pad(run.round.index + 1)}${run.stageRun !== undefined ? ` · 스테이지 자동 ${run.round.index * 10 + run.index + 1}/100` : ''}`}</span></div>
       <div class="practice-meta"><span>${position} / ${length}</span><span>${suffix}</span></div>
       ${meter(position, length, '라운드 진행률')}
       </header>`;
@@ -489,8 +490,8 @@
         ${example(word)}
       </div>
       <div class="auto-panel panel">
-        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" role="status">${status === 'paused' ? '일시 정지' : (data.settings.autoMode === 'both' ? '단어 → 예문 → 다음 카드' : '단어 → 다음 카드') + (nonstop ? ' · 끝나면 다음 라운드' : '')}</span></div>
-        ${run.review ? '' : `<button class="button secondary compact nonstop-toggle" data-action="nonstop" aria-pressed="${nonstop}" title="라운드가 끝나도 퀴즈 없이 다음 라운드를 이어서 재생해요">논스톱 ${nonstop ? '켜짐' : '꺼짐'}</button>`}
+        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" role="status">${status === 'paused' ? '일시 정지' : (data.settings.autoMode === 'both' ? '단어 → 예문 → 다음 카드' : '단어 → 다음 카드') + (run.stageRun !== undefined ? ' · 스테이지 끝까지 이어서' : nonstop ? ' · 끝나면 다음 라운드' : '')}</span></div>
+        ${run.review || run.stageRun !== undefined ? '' : `<button class="button secondary compact nonstop-toggle" data-action="nonstop" aria-pressed="${nonstop}" title="라운드가 끝나도 퀴즈 없이 다음 라운드를 이어서 재생해요">논스톱 ${nonstop ? '켜짐' : '꺼짐'}</button>`}
         <button class="button compact" data-action="auto">${automatic ? '일시 정지' : status === 'paused' ? '계속 듣기' : '▶ 자동 학습 시작'}</button>
         ${status !== 'off' ? '<button class="button secondary compact" data-action="auto-stop">중지</button>' : ''}
         <button class="icon-button" data-action="settings" aria-label="자동 학습 설정" title="자동 학습 설정">⚙</button>
@@ -726,6 +727,19 @@
 
   function advanceCard(fromAuto = false) {
     if (run.index + 1 === run.words.length) {
+      if (fromAuto && run.stageRun !== undefined) {
+        const list = stages[run.stageRun].rounds;
+        const next = list[list.indexOf(run.round) + 1];
+        delete data.positions[run.round.id];
+        if (next) {
+          begin(next, undefined, { auto: true, stageRun: run.stageRun });
+        } else {
+          stageIndex = run.stageRun;
+          setPage('stage');
+          toast(`스테이지 ${pad(stageIndex + 1)} 100단어 자동 학습을 마쳤어요. 라운드 퀴즈로 확인해 보세요.`);
+        }
+        return;
+      }
       if (fromAuto && data.settings.continuous && !run.review) {
         const next = rounds[rounds.indexOf(run.round) + 1];
         if (next) {
@@ -819,9 +833,9 @@
     else if (run.auto.status === 'off' && data.settings.autoplay) pronounce(word, { report: false });
   }
 
-  function begin(round, wordList = round.words, { play = false, resume = false, review = false, auto = false, srs = false } = {}) {
+  function begin(round, wordList = round.words, { play = false, resume = false, review = false, auto = false, srs = false, stageRun } = {}) {
     const start = resume ? Math.min(round.words.length - 1, data.positions[round.id] || 0) : 0;
-    run = { round, words: wordList, index: start, revealAt: performance.now() + translationDelay, auto: { status: auto ? 'playing' : 'off', ticket: 0, step: 0, offset: 0 }, review, srs };
+    run = { round, words: wordList, index: start, revealAt: performance.now() + translationDelay, auto: { status: auto ? 'playing' : 'off', ticket: 0, step: 0, offset: 0 }, review, srs, stageRun };
     if (!review) {
       stageIndex = round.stage;
       data.lastByCourse[data.course] = round.id;
@@ -1087,6 +1101,7 @@
     },
     answer: button => answer(button.dataset.word),
     'quiz-auto': toggleQuizAdvance,
+    'stage-auto': button => begin(stages[Number(button.dataset.index)].rounds[0], undefined, { auto: true, stageRun: Number(button.dataset.index) }),
     nonstop: button => {
       data.settings.continuous = !data.settings.continuous;
       save();
