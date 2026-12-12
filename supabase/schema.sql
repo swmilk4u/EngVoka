@@ -9,6 +9,9 @@ create table if not exists public.progress (
 
 alter table public.progress enable row level security;
 
+-- 로그인한 사용자에게 Data API로 이 표를 쓸 권한을 준다 (실제 행 단위 제한은 아래 RLS 규칙).
+grant select, insert, update on public.progress to authenticated;
+
 -- 각 사용자는 자기 기록만 읽고, 만들고, 고칠 수 있다.
 drop policy if exists "progress_select_own" on public.progress;
 create policy "progress_select_own" on public.progress
