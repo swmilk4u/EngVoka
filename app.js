@@ -4,10 +4,14 @@
   const courses = Object.fromEntries([
     ['700', window.RALLY_STAGES],
     ['800', window.RALLY_800_STAGES],
-  ].map(([score, stages]) => {
+    ['900', window.RALLY_900_STAGES],
+    ['990', window.RALLY_990_STAGES],
+  ].filter(([, stages]) => stages).map(([score, stages]) => {
     const rounds = stages.flatMap(stage => stage.rounds);
     return [score, { stages, rounds, words: rounds.flatMap(round => round.words) }];
   }));
+  const courseOrder = Object.keys(courses);
+  const validCourse = score => (courses[score] ? String(score) : '700');
   const byWord = new Map(Object.values(courses).flatMap(course => course.words.map(word => [word.id, word])));
   const byRound = new Map(Object.values(courses).flatMap(course => course.rounds.map(round => [round.id, round])));
   const labels = {
@@ -38,7 +42,7 @@
     try { localStorage.getItem(storageKey); } catch { hasStorage = false; }
   }
   const data = {
-    course: saved.course === '800' ? '800' : '700',
+    course: validCourse(saved.course),
     settings: { ...defaultSettings, ...saved.settings },
     meaningVoice: true,
     seen: saved.seen || {},
@@ -49,7 +53,7 @@
     updatedAt: Number(saved.updatedAt) || 0,
     syncUser: saved.syncUser || null,
     lastByCourse: { '700': saved.lastRound, ...saved.lastByCourse },
-    pointsByCourse: { '700': Number(saved.points) || 0, '800': 0, ...saved.pointsByCourse },
+    pointsByCourse: { '700': Number(saved.points) || 0, '800': 0, '900': 0, '990': 0, ...saved.pointsByCourse },
   };
   let { stages, rounds, words } = courses[data.course];
   // 한글 뜻 읽기가 생기기 전의 '단어 + 예문' 설정은 한 번 새 기본값으로 옮긴다.
@@ -130,7 +134,7 @@
     for (const key of progressKeys) data[key] = { ...(source[key] || {}) };
     data.settings = { ...defaultSettings, ...source.settings };
     if (!source.meaningVoice && data.settings.autoMode === 'both') data.settings.autoMode = 'full';
-    data.course = source.course === '800' ? '800' : '700';
+    data.course = validCourse(source.course);
     data.updatedAt = Number(source.updatedAt) || Date.now();
     ({ stages, rounds, words } = courses[data.course]);
     backfillReviews();
@@ -353,6 +357,7 @@
     document.querySelector('#course-goal').textContent = `TOEIC ${data.course}`;
     for (const button of document.querySelectorAll('[data-course]')) {
       button.setAttribute('aria-pressed', button.dataset.course === data.course);
+      button.hidden = !courses[button.dataset.course];
     }
     for (const button of document.querySelectorAll('nav [data-nav]')) {
       if (button.dataset.nav === active) button.setAttribute('aria-current', 'page');
@@ -415,9 +420,11 @@
     const done = reviewed();
     const clear = stages.filter(stage => stageClears(stage) === 10).length;
     const stagePreview = stages.slice(Math.min(current.stage, stages.length - 3), Math.min(current.stage, stages.length - 3) + 3);
-    const intro = data.course === '800'
-      ? '새로운 실전 표현 300개와 심화 복습 700개를 문맥 속에서 연습하세요.'
-      : '단어를 듣고, 뜻을 익히고, 퀴즈로 기억을 확인하세요.';
+    const intro = {
+      800: '새로운 실전 표현 300개와 심화 복습 700개를 문맥 속에서 연습하세요.',
+      900: '고득점 독해·바꿔 말하기 표현 300개와 심화 복습 700개로 900점대를 준비하세요.',
+      990: '만점권 고급 어휘 300개와 심화 복습 700개로 마지막 한 문제까지 잡으세요.',
+    }[data.course] || '단어를 듣고, 뜻을 익히고, 퀴즈로 기억을 확인하세요.';
     return pageHead('학습 홈', intro) + `
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-orbits" aria-hidden="true"></div>
@@ -467,7 +474,7 @@
       <div class="round-list">${stage.rounds.map(round => `
         <button class="round-row panel ${cleared(round) ? 'clear' : ''}" data-action="learn" data-round="${round.id}">
           <span class="round-index">${cleared(round) ? '✓' : pad(round.index + 1)}</span>
-          <span><strong>${round.label}</strong><small>${round.index * 10 + 1}–${(round.index + 1) * 10}번째 단어${round.course === '800' ? round.isNew ? ' · 새 표현' : ' · 심화 복습' : ''}</small></span>
+          <span><strong>${round.label}</strong><small>${round.index * 10 + 1}–${(round.index + 1) * 10}번째 단어${round.course !== '700' ? round.isNew ? ' · 새 표현' : ' · 심화 복습' : ''}</small></span>
           <span class="round-status">${cleared(round) ? '통과' : data.rounds[round.id] !== undefined ? `최고 ${data.rounds[round.id]}/10` : '학습 →'}</span>
         </button>`).join('')}</div>`;
   }
@@ -873,7 +880,8 @@
   function buildQuestion(word, index, wordList) {
     const coreModes = ['meaning', 'listening', 'reverse', 'cloze', 'listening'];
     const advancedModes = ['context', 'sentence-listening', 'cloze', 'reverse', 'sentence-listening'];
-    const modes = wordList.length === 1 ? ['meaning'] : word.course === '800' ? advancedModes : coreModes;
+    const expertModes = ['context', 'sentence-listening', 'cloze', 'sentence-listening', 'reverse'];
+    const modes = wordList.length === 1 ? ['meaning'] : word.course === '700' || !word.course ? coreModes : ['900', '990'].includes(word.course) ? expertModes : advancedModes;
     const requested = modes[index % modes.length];
     const mode = requested === 'cloze' && !word.example ? 'reverse' : requested;
     const seenMeanings = new Set(meaningParts(word));

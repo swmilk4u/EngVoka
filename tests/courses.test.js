@@ -1,0 +1,12 @@
+const { load, check } = require('./harness');
+let app = load({ store: { course: 'abc' } });
+app.click({ action: 'learn', round: '1-1' });
+check('이상한 course 값은 700', app.data().course === '700', app.data().course);
+app = load({ store: { course: '800', pointsByCourse: { '700': 50, '800': 20 } } });
+app.click({ action: 'learn', round: '11-1' });
+const p = app.data().pointsByCourse;
+check('pointsByCourse 기존 값 보존, 새 코스 0', p['700'] === 50 && p['800'] === 20 && p['900'] === 0 && p['990'] === 0, JSON.stringify(p));
+const has900 = Boolean(app.ctx.RALLY_900_STAGES);
+app = load({ store: { course: '900' } });
+app.click({ action: 'learn', round: has900 ? '21-1' : '1-1' });
+check('900 저장값은 900 데이터가 있을 때만 유지', app.data().course === (has900 ? '900' : '700'), app.data().course);
