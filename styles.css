@@ -372,3 +372,4 @@ input[type="search"] { flex: 1; min-width: 180px; max-width: 360px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; }
 }
+.nonstop-toggle[aria-pressed="true"] { background: var(--pine); border-color: var(--pine); color: #fff; }

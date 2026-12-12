@@ -420,6 +420,7 @@
           <div class="hero-actions">
             <button class="button lime" data-action="learn" data-round="${current.id}" data-resume="1"><span aria-hidden="true">▶</span> ${data.positions[current.id] ? '빠른 학습 이어하기' : '빠른 학습 시작'}</button>
             <button class="button hero-secondary" data-action="learn" data-round="${current.id}" data-resume="1" data-auto="1">자동 학습</button>
+            <button class="button hero-secondary" data-action="learn" data-round="${current.id}" data-resume="1" data-auto="1" data-nonstop="1">논스톱</button>
             <button class="link-button hero-link" data-action="play" data-round="${current.id}">바로 퀴즈 <span aria-hidden="true">→</span></button>
           </div>
         </div>
@@ -477,6 +478,7 @@
     const last = run.index === run.words.length - 1;
     const status = run.auto.status;
     const automatic = status === 'playing';
+    const nonstop = data.settings.continuous;
     return `<section class="practice">
       ${practiceHead(run.review ? '오답 빠른 학습' : run.round.label, run.index + 1, '빠른 학습')}
       <div class="flashcard panel" aria-live="polite">
@@ -487,7 +489,8 @@
         ${example(word)}
       </div>
       <div class="auto-panel panel">
-        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" role="status">${status === 'paused' ? '일시 정지' : data.settings.autoMode === 'both' ? '단어 → 예문 → 다음 카드' : '단어 → 다음 카드'}</span></div>
+        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" role="status">${status === 'paused' ? '일시 정지' : (data.settings.autoMode === 'both' ? '단어 → 예문 → 다음 카드' : '단어 → 다음 카드') + (nonstop ? ' · 끝나면 다음 라운드' : '')}</span></div>
+        ${run.review ? '' : `<button class="button secondary compact nonstop-toggle" data-action="nonstop" aria-pressed="${nonstop}" title="라운드가 끝나도 퀴즈 없이 다음 라운드를 이어서 재생해요">논스톱 ${nonstop ? '켜짐' : '꺼짐'}</button>`}
         <button class="button compact" data-action="auto">${automatic ? '일시 정지' : status === 'paused' ? '계속 듣기' : '▶ 자동 학습 시작'}</button>
         ${status !== 'off' ? '<button class="button secondary compact" data-action="auto-stop">중지</button>' : ''}
         <button class="icon-button" data-action="settings" aria-label="자동 학습 설정" title="자동 학습 설정">⚙</button>
@@ -584,6 +587,10 @@
         : left
         ? `<button class="button ${missed.length ? 'secondary' : ''}" data-action="review">남은 오답 ${Math.min(left, 10)}개 복습 <span aria-hidden="true">→</span></button>`
         : `<button class="button ${missed.length ? 'secondary' : ''}" data-action="learn" data-round="${round.id}">다음 학습: ${safe(round.label)} <span aria-hidden="true">→</span></button>`;
+      const stageNext = nextStageRound(stageIndex);
+      if (stageNext && (due || left || stageNext.id !== round.id)) {
+        reviewNext += `<button class="button secondary" data-action="learn" data-round="${stageNext.id}">다음 스테이지: ${pad(stageNext.stage + 1)}. ${safe(stages[stageNext.stage].title)} <span aria-hidden="true">→</span></button>`;
+      }
     } else {
       next = rounds[rounds.indexOf(run.round) + 1];
       if (passed) {
@@ -1037,9 +1044,12 @@
     },
     'all-stages': () => setPage('stages'),
     'exit-practice': () => setPage(run.srs ? 'home' : run.review ? 'mistakes' : 'stage'),
-    learn: button => begin(byRound.get(button.dataset.round), undefined, {
-      resume: Boolean(button.dataset.resume), auto: Boolean(button.dataset.auto),
-    }),
+    learn: button => {
+      if (button.dataset.nonstop) { data.settings.continuous = true; save(); }
+      begin(byRound.get(button.dataset.round), undefined, {
+        resume: Boolean(button.dataset.resume), auto: Boolean(button.dataset.auto),
+      });
+    },
     play: button => begin(byRound.get(button.dataset.round), undefined, { play: true }),
     prev: () => { if (run.index > 0) showCard(run.index - 1); },
     'study-next': () => advanceCard(),
@@ -1077,6 +1087,14 @@
     },
     answer: button => answer(button.dataset.word),
     'quiz-auto': toggleQuizAdvance,
+    nonstop: button => {
+      data.settings.continuous = !data.settings.continuous;
+      save();
+      button.setAttribute('aria-pressed', data.settings.continuous);
+      button.textContent = `논스톱 ${data.settings.continuous ? '켜짐' : '꺼짐'}`;
+      if (run.auto.status !== 'playing') updateAutoStatus(run.auto.status === 'paused' ? '일시 정지' : (data.settings.autoMode === 'both' ? '단어 → 예문 → 다음 카드' : '단어 → 다음 카드') + (data.settings.continuous ? ' · 끝나면 다음 라운드' : ''));
+      toast(data.settings.continuous ? '논스톱: 라운드가 끝나면 다음 라운드를 이어서 재생해요' : '논스톱을 껐어요. 라운드가 끝나면 퀴즈로 넘어가요');
+    },
     'quiz-next': advanceQuiz,
     retry: beginQuiz,
     'retry-missed': () => begin(null, run.questions.filter(question => question.selected !== question.word.id)
