@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123c30">
+  <title>Word Rally — 토익 단어 게임</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="words.js"></script>
+  <script defer src="examples.js"></script>
+  <script defer src="translations.js"></script>
+  <script defer src="visuals.js"></script>
+  <script defer src="stages.js"></script>
+  <script defer src="advanced-content.js"></script>
+  <script defer src="course-800.js"></script>
+  <script defer src="assets/audio-loader.js"></script>
+  <script defer src="video.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 이동</a>
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="brand" data-nav="home" aria-label="Word Rally 학습 홈">
+        <span class="brand-icon" aria-hidden="true"></span>
+        <span><strong>Word Rally<span class="brand-dot">.</span></strong><small>TOEIC VOCABULARY</small></span>
+      </button>
+      <nav aria-label="주 메뉴">
+        <p class="nav-caption">학습</p>
+        <button data-nav="home"><span class="nav-icon" aria-hidden="true">⌂</span>학습 홈</button>
+        <button data-nav="stages"><span class="nav-icon" aria-hidden="true">▦</span>스테이지</button>
+        <button data-nav="library"><span class="nav-icon" aria-hidden="true">▤</span>단어장</button>
+        <button data-nav="mistakes"><span class="nav-icon" aria-hidden="true">↶</span>오답 노트<span id="nav-mistakes" class="nav-count" hidden></span></button>
+        <p class="nav-caption studio-caption">만들기</p>
+        <button data-nav="studio"><span class="nav-icon" aria-hidden="true">▷</span>영상 스튜디오</button>
+      </nav>
+      <div class="side-footer">
+        <div class="goal"><span aria-hidden="true">◎</span><div><strong id="course-goal">TOEIC 700</strong><small>목표 점수</small></div></div>
+        <button class="settings-button" data-action="settings"><span class="nav-icon" aria-hidden="true">⚙</span>설정</button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="crumb"><span>WORD RALLY</span><i aria-hidden="true">/</i><strong id="page-label">학습 홈</strong></div>
+        <div class="top-actions">
+          <div class="course-switch" role="group" aria-label="TOEIC 목표 점수">
+            <span aria-hidden="true">TOEIC</span>
+            <button type="button" data-course="700" aria-pressed="true" aria-label="TOEIC 700 코스">700</button>
+            <button type="button" data-course="800" aria-pressed="false" aria-label="TOEIC 800 코스">800</button>
+          </div>
+          <button id="sound-toggle" class="icon-button sound-toggle" data-action="sound" aria-label="효과음 끄기" title="게임 효과음">
+            <span class="sound-icon" aria-hidden="true"></span>
+          </button>
+          <button class="icon-button mobile-settings" data-action="settings" aria-label="설정" title="설정">⚙</button>
+        </div>
+      </header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog id="settings" class="dialog" aria-labelledby="settings-title">
+    <form method="dialog">
+      <div class="dialog-head"><h2 id="settings-title">학습 설정</h2><button class="icon-button" aria-label="설정 닫기">×</button></div>
+    </form>
+    <label class="setting"><span><strong>카드에서 단어 자동 재생</strong><small>직접 카드를 넘길 때와 듣기 퀴즈에 적용됩니다.</small></span><input id="auto-speak" type="checkbox"></label>
+    <label class="setting"><span><strong>게임 효과음</strong><small>정답, 오답, 라운드 결과에 효과음을 재생합니다.</small></span><input id="effects" type="checkbox"></label>
+    <label class="setting"><span><strong>발음 속도</strong><small>단어와 예문에 함께 적용합니다.</small></span><select id="speech-rate"><option value="0.8">0.8×</option><option value="0.9">0.9×</option><option value="1">1.0×</option><option value="1.15">1.15×</option></select></label>
+    <label class="setting"><span><strong>자동 학습 구성</strong><small>한 카드에서 들을 음성을 선택합니다.</small></span><select id="auto-mode"><option value="both">단어 + 예문</option><option value="word">단어만</option></select></label>
+    <label class="setting"><span><strong>카드마다 반복</strong><small>선택한 구성 전체를 반복합니다.</small></span><select id="auto-repeat"><option value="1">1회</option><option value="2">2회</option><option value="3">3회</option></select></label>
+    <label class="setting"><span><strong>다음 카드까지 쉬는 시간</strong><small>발음이 끝난 뒤 의미를 떠올릴 시간입니다.</small></span><select id="study-gap"><option value="0.5">0.5초</option><option value="1">1초</option><option value="2">2초</option><option value="3">3초</option></select></label>
+    <label class="setting"><span><strong>라운드 이어 듣기</strong><small>자동 학습을 끝내면 다음 10단어를 바로 재생합니다.</small></span><input id="auto-continue" type="checkbox"></label>
+    <label class="setting"><span><strong>퀴즈 답변 제한 시간</strong><small>시간이 다 되면 오답으로 기록하고 해설을 보여줍니다.</small></span><select id="quiz-limit"><option value="10">10초</option><option value="15">15초</option><option value="20">20초</option><option value="30">30초</option></select></label>
+  </dialog>
+  <div id="notice" class="toast" role="status" hidden></div>
+</body>
+</html>
