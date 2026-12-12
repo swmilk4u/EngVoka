@@ -40,3 +40,14 @@ const { load, check } = require('./harness');
   const meaningCall = calls.find(c => c.endsWith(':meaning'));
   check('800 복습 단어 뜻 소리는 원래 id', meaningCall === `${review.words[0].audioId}:meaning`, `${meaningCall} vs ${review.words[0].audioId}`);
 })();
+
+// 스페이스 키: 자동 학습 중이면 일시 정지·계속 듣기
+(async () => {
+  const { load, check } = require('./harness');
+  const app = load({ pronunciation: { preload: async () => {}, get: async () => ({ base64: '', duration: 0.1 }) } });
+  app.click({ action: 'learn', round: '1-1', auto: '1' });
+  const key = () => app.handlers.keydown({ code: 'Space', key: ' ', target: { closest: () => null }, preventDefault() {} });
+  check('진행 표시 숨김', /id="auto-status" class="visually-hidden"/.test(app.html()));
+  key(); check('스페이스로 일시 정지', /계속 듣기/.test(app.html()));
+  key(); check('스페이스로 계속 듣기', /data-action="auto">일시 정지/.test(app.html()));
+})();

@@ -530,7 +530,7 @@
         ${example(word)}
       </div>
       <div class="auto-panel panel">
-        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" role="status">${status === 'paused' ? '일시 정지' : autoSummary() + (run.stageRun !== undefined ? ' · 스테이지 끝까지 이어서' : nonstop ? ' · 끝나면 다음 라운드' : '')}</span></div>
+        <div class="auto-info"><strong>자동 학습</strong><span id="auto-status" class="visually-hidden" role="status">${status === 'paused' ? '일시 정지' : autoSummary() + (run.stageRun !== undefined ? ' · 스테이지 끝까지 이어서' : nonstop ? ' · 끝나면 다음 라운드' : '')}</span></div>
         ${run.review || run.stageRun !== undefined ? '' : `<button class="button secondary compact nonstop-toggle" data-action="nonstop" aria-pressed="${nonstop}" title="라운드가 끝나도 퀴즈 없이 다음 라운드를 이어서 재생해요">논스톱 ${nonstop ? '켜짐' : '꺼짐'}</button>`}
         <button class="button compact" data-action="auto">${automatic ? '일시 정지' : status === 'paused' ? '계속 듣기' : '▶ 자동 학습 시작'}</button>
         ${status !== 'off' ? '<button class="button secondary compact" data-action="auto-stop">중지</button>' : ''}
@@ -541,7 +541,7 @@
         <button class="button secondary ${data.wrong[word.id] ? 'active' : ''}" data-action="flag" data-word="${word.id}" aria-pressed="${Boolean(data.wrong[word.id])}">오답 표시</button>
         <button class="button next" data-action="study-next">${last ? '퀴즈 시작' : '다음 단어'} <span aria-hidden="true">→</span></button>
       </div>
-      <p class="keyboard-hint"><kbd>←</kbd> <kbd>→</kbd> 카드 넘기기 · <kbd>Space</kbd> 단어 듣기 · <kbd>E</kbd> 예문 듣기</p>
+      <p class="keyboard-hint"><kbd>←</kbd> <kbd>→</kbd> 카드 넘기기 · <kbd>Space</kbd> ${status === 'off' ? '단어 듣기' : '일시 정지 · 계속 듣기'} · <kbd>E</kbd> 예문 듣기</p>
     </section>`;
   }
 
@@ -1277,6 +1277,8 @@
     if (page === 'study') {
       if (event.key === 'ArrowLeft') actions.prev();
       else if (event.key === 'ArrowRight') advanceCard();
+      // 자동 학습 중이면 스페이스로 일시 정지·계속 듣기, 아니면 단어 듣기.
+      else if (event.code === 'Space' && run.auto.status !== 'off') actions.auto();
       else if (event.code === 'Space' && !event.target.closest?.('button, a')) playManual(run.words[run.index]);
       else if (event.code === 'KeyE' && run.words[run.index].example) playManual(run.words[run.index], 'example');
       else return;
