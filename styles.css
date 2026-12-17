@@ -177,6 +177,7 @@ main { width: min(100%, 1420px); margin: auto; padding: 32px clamp(22px, 4vw, 60
 .stage-next, .stage-auto { margin: 14px 0 4px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #f2f7ec; }
 .stage-next strong, .stage-auto strong { display: block; font-size: 14px; color: var(--forest); }
 .stage-next small, .stage-auto small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
+.stage-auto-actions { display: flex; gap: 8px; }
 .all-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stage-intro { padding: 23px; margin-bottom: 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .stage-intro h1 { font-size: clamp(25px, 4vw, 34px); letter-spacing: -.03em; }

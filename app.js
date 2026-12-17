@@ -506,6 +506,27 @@
       </div>`;
   }
 
+  // 스테이지 이어하기 위치: 아직 안 본 첫 단어. 모두 봤다면 마지막으로 멈춘 카드. 처음부터면 null.
+  function stageResume(stage) {
+    for (const round of stage.rounds) {
+      const index = round.words.findIndex(word => !data.seen[word.id]);
+      if (index >= 0) return round.index || index ? { round, index } : null;
+    }
+    const last = stage.rounds.find(round => round.id === data.lastByCourse[data.course]);
+    const index = last && data.positions[last.id];
+    return last && index !== undefined && (last.index || index) ? { round: last, index } : null;
+  }
+
+  function stageAuto(stage) {
+    const resume = stageResume(stage);
+    const button = (label, restart, classes = '') => `<button class="button ${classes}" data-action="stage-auto" data-index="${stage.number - 1}"${restart ? ' data-restart="1"' : ''}>${label}</button>`;
+    return `<div class="stage-auto panel"><div><strong>스테이지 자동 학습</strong><small>${resume
+      ? `ROUND ${pad(resume.round.index + 1)} · ${resume.index + 1}번째 단어부터 이어서 들어요`
+      : '1~10라운드 100단어를 쉬지 않고 이어서 들어요'}</small></div>${resume
+      ? `<div class="stage-auto-actions">${button('처음부터', true, 'secondary')}${button('<span aria-hidden="true">▶</span> 이어서 듣기')}</div>`
+      : button('<span aria-hidden="true">▶</span> 100단어 자동 학습')}</div>`;
+  }
+
   function stageView() {
     const stage = stages[stageIndex];
     const count = stageClears(stage);
@@ -514,10 +535,10 @@
         <h1>${pad(stage.number)}. ${stage.title}</h1><p>100단어 · 10라운드 · ${count}라운드 통과</p></div>${meter(count, 10, '스테이지 라운드 통과')}
       </div>
       ${count === 10 && nextStageRound(stageIndex) ? (() => { const target = nextStageRound(stageIndex); return `<div class="stage-next panel"><div><strong>이 스테이지를 모두 통과했어요</strong><small>다음은 ${pad(target.stage + 1)}. ${safe(stages[target.stage].title)} · ${safe(target.label)}</small></div><button class="button" data-action="learn" data-round="${target.id}">다음 스테이지 <span aria-hidden="true">→</span></button></div>`; })() : ''}
-      <div class="stage-auto panel"><div><strong>스테이지 자동 학습</strong><small>1~10라운드 100단어를 쉬지 않고 이어서 들어요</small></div><button class="button" data-action="stage-auto" data-index="${stageIndex}"><span aria-hidden="true">▶</span> 100단어 자동 학습</button></div>
+      ${stageAuto(stage)}
       <div class="section-title"><h2>라운드 선택</h2></div>
       <div class="round-list">${stage.rounds.map(round => `
-        <button class="round-row panel ${cleared(round) ? 'clear' : ''}" data-action="learn" data-round="${round.id}">
+        <button class="round-row panel ${cleared(round) ? 'clear' : ''}" data-action="learn" data-round="${round.id}" data-resume="1">
           <span class="round-index">${cleared(round) ? '✓' : pad(round.index + 1)}</span>
           <span><strong>${round.label}</strong><small>${round.index * 10 + 1}–${(round.index + 1) * 10}번째 단어${round.course !== '700' ? round.isNew ? ' · 새 표현' : ' · 심화 복습' : ''}</small></span>
           <span class="round-status">${cleared(round) ? '통과' : data.rounds[round.id] !== undefined ? `최고 ${data.rounds[round.id]}/10` : '학습 →'}</span>
@@ -896,8 +917,8 @@
     else if (run.auto.status === 'off' && data.settings.autoplay) pronounce(word, { report: false });
   }
 
-  function begin(round, wordList = round.words, { play = false, resume = false, review = false, auto = false, srs = false, stageRun } = {}) {
-    const start = resume ? Math.min(round.words.length - 1, data.positions[round.id] || 0) : 0;
+  function begin(round, wordList = round.words, { play = false, resume = false, review = false, auto = false, srs = false, stageRun, startAt } = {}) {
+    const start = startAt ?? (resume ? Math.min(round.words.length - 1, data.positions[round.id] || 0) : 0);
     run = { round, words: wordList, index: start, revealAt: performance.now() + translationDelay, auto: { status: auto ? 'playing' : 'off', ticket: 0, step: 0, offset: 0 }, review, srs, stageRun };
     if (!review) {
       stageIndex = round.stage;
@@ -1165,7 +1186,11 @@
     },
     answer: button => answer(button.dataset.word),
     'quiz-auto': toggleQuizAdvance,
-    'stage-auto': button => begin(stages[Number(button.dataset.index)].rounds[0], undefined, { auto: true, stageRun: Number(button.dataset.index) }),
+    'stage-auto': button => {
+      const stageRun = Number(button.dataset.index);
+      const resume = !button.dataset.restart && stageResume(stages[stageRun]);
+      begin(resume ? resume.round : stages[stageRun].rounds[0], undefined, { auto: true, stageRun, startAt: resume ? resume.index : 0 });
+    },
     nonstop: button => {
       data.settings.continuous = !data.settings.continuous;
       save();
