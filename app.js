@@ -15,7 +15,7 @@
   const byWord = new Map(Object.values(courses).flatMap(course => course.words.map(word => [word.id, word])));
   const byRound = new Map(Object.values(courses).flatMap(course => course.rounds.map(round => [round.id, round])));
   const labels = {
-    home: '학습 홈', stages: '스테이지', stage: '스테이지', library: '단어장',
+    home: '학습 홈', stages: '스테이지', quizzes: '퀴즈', stage: '스테이지', library: '단어장',
     mistakes: '오답 노트', study: '빠른 학습', quiz: '퀴즈', result: '라운드 결과', studio: '영상 스튜디오',
   };
   const storageKey = 'word-rally-v1';
@@ -326,6 +326,14 @@
 
   const cleared = round => (data.rounds[round.id] || 0) >= 8;
   const stageClears = stage => stage.rounds.filter(cleared).length;
+  // 퀴즈 상태: 통과 / 재도전(풀었지만 8개 미만) / 풀 차례(단어는 다 봄) / 학습 전.
+  const quizState = round => cleared(round) ? 'clear' : data.rounds[round.id] !== undefined ? 'retry'
+    : round.words.every(word => data.seen[word.id]) ? 'ready' : 'later';
+  // after 다음 순서부터 찾아, 아직 통과하지 못한 퀴즈 중 풀 수 있는 것을 고른다.
+  function nextQuiz(after) {
+    const first = rounds.indexOf(after) + 1;
+    return [...rounds.slice(first), ...rounds.slice(0, first)].find(round => round !== after && ['ready', 'retry'].includes(quizState(round)));
+  }
   const courseProgress = score => {
     const cleared100 = courses[score].rounds.filter(cleared).length;
     return { cleared: cleared100, total: courses[score].rounds.length, achieved: cleared100 === courses[score].rounds.length };
@@ -394,7 +402,7 @@
   }
 
   function header() {
-    const active = page === 'stage' || (['study', 'quiz', 'result'].includes(page) && !run?.review)
+    const active = ['quiz', 'result'].includes(page) && run?.quizMenu ? 'quizzes' : page === 'stage' || (['study', 'quiz', 'result'].includes(page) && !run?.review)
       ? 'stages' : ['study', 'quiz', 'result'].includes(page) ? run?.srs ? 'home' : 'mistakes' : page;
     document.querySelector('#page-label').textContent = labels[page];
     document.querySelector('#progress-strip').innerHTML = progressStrip();
@@ -413,6 +421,9 @@
     const count = mistakes().length;
     document.querySelector('#nav-mistakes').hidden = !count;
     document.querySelector('#nav-mistakes').textContent = count;
+    const ready = rounds.filter(round => quizState(round) !== 'clear' && quizState(round) !== 'later').length;
+    document.querySelector('#nav-quizzes').hidden = !ready;
+    document.querySelector('#nav-quizzes').textContent = ready;
     accountView();
   }
 
@@ -545,10 +556,36 @@
         </button>`).join('')}</div>`;
   }
 
+  function quizzesView() {
+    const states = rounds.map(quizState);
+    const tally = state => states.filter(item => item === state).length;
+    const next = nextQuiz();
+    const chip = round => {
+      const state = quizState(round);
+      const best = data.rounds[round.id];
+      const status = { clear: `통과 ${best}/10`, retry: `재도전 ${best}/10`, ready: '풀 차례', later: '학습 전' }[state];
+      return `<button class="quiz-chip ${state}" data-action="play" data-quiz="1" data-round="${round.id}" aria-label="라운드 ${round.index + 1} ${safe(round.label)} 퀴즈, ${status}" title="${safe(round.label)} · ${status}"><strong>R${round.index + 1}</strong><small>${{ clear: `✓ ${best}`, retry: `${best}/10`, ready: '풀기', later: '–' }[state]}</small></button>`;
+    };
+    return pageHead('퀴즈', '단어를 다 본 라운드부터 퀴즈로 확인하세요. 10문제 중 8개를 맞히면 통과예요.') + `
+      <section class="quiz-summary panel" aria-label="퀴즈 진행 상황">
+        <div class="quiz-summary-head"><div><small>통과한 퀴즈</small><strong>${tally('clear')} <span>/ ${rounds.length}라운드</span></strong></div>
+          ${next ? `<button class="button" data-action="play" data-quiz="1" data-round="${next.id}">다음 퀴즈: S${next.stage + 1} R${next.index + 1} <span aria-hidden="true">→</span></button>`
+            : tally('clear') === rounds.length ? '<span>모든 퀴즈를 통과했어요</span>'
+            : '<button class="button secondary" data-nav="home">단어 먼저 학습하기</button>'}</div>
+        ${meter(tally('clear'), rounds.length, '퀴즈 통과 라운드')}
+        <div class="quiz-legend"><span class="clear">통과 ${tally('clear')}</span><span class="ready">풀 차례 ${tally('ready')}</span><span class="retry">재도전 ${tally('retry')}</span><span class="later">학습 전 ${tally('later')}</span></div>
+      </section>
+      <div class="quiz-stages">${stages.map(stage => `<section class="quiz-stage panel" aria-label="스테이지 ${stage.number} 퀴즈">
+        <div class="quiz-stage-head"><h2><span>S${stage.number}</span> ${safe(stage.title)}</h2><small>통과 ${stageClears(stage)}/10</small></div>
+        <div class="quiz-chips">${stage.rounds.map(chip).join('')}</div></section>`).join('')}</div>`;
+  }
+
+  const practiceBack = () => (run.srs ? '학습 홈' : run.review ? '오답 노트' : run.quizMenu ? '퀴즈 목록' : '라운드 선택');
+
   function practiceHead(title, position, suffix) {
     const length = run.words.length;
     return `<header class="practice-head">
-      ${back('exit-practice', run.srs ? '학습 홈' : run.review ? '오답 노트' : '라운드 선택')}
+      ${back('exit-practice', practiceBack())}
       <div class="practice-title"><h1>${title}</h1><span>${run.review ? '오답 노트' : `STAGE ${pad(run.round.stage + 1)} · ROUND ${pad(run.round.index + 1)}${run.stageRun !== undefined ? ` · 스테이지 자동 ${run.round.index * 10 + run.index + 1}/100` : ''}`}</span></div>
       <div class="practice-meta"><span>${position} / ${length}</span><span>${suffix}</span></div>
       ${meter(position, length, '라운드 진행률')}
@@ -692,9 +729,14 @@
           message = next.index < run.round.index ? '아직 통과하지 못한 라운드가 남아 있어요.' : '다음 라운드의 새 단어에 도전해 보세요.';
         }
       }
+      if (run.quizMenu) {
+        next = nextQuiz(run.round);
+        if (next) nextLabel = `다음 퀴즈: S${next.stage + 1} R${next.index + 1}`;
+        if (passed && !rounds.every(cleared)) message = next ? '이어서 다음 퀴즈도 풀어 보세요.' : '지금 풀 수 있는 퀴즈를 모두 마쳤어요.';
+      }
     }
     return `<section class="practice">
-      ${back('exit-practice', run.srs ? '학습 홈' : run.review ? '오답 노트' : '라운드 선택')}
+      ${back('exit-practice', practiceBack())}
       <div class="results panel">
         <span class="stage-icon ${passed || run.review ? 'sage' : 'gold'}" aria-hidden="true">${passed || run.review ? '✦' : '✓'}</span>
         <h1>${heading}</h1>
@@ -703,7 +745,7 @@
         <div class="practice-actions">
           ${missed.length ? `<button class="button" data-action="retry-missed">틀린 단어 ${missed.length}개 다시 보기</button>` : ''}
           <button class="button secondary" data-action="retry">${run.review ? '이 퀴즈 다시 풀기' : '라운드 다시 풀기'}</button>
-          ${next ? `<button class="button ${missed.length ? 'secondary' : ''}" data-action="learn" data-round="${next.id}">${nextLabel} <span aria-hidden="true">→</span></button>` : ''}
+          ${next ? `<button class="button ${missed.length ? 'secondary' : ''}" data-action="${run.quizMenu ? 'play" data-quiz="1' : 'learn'}" data-round="${next.id}">${nextLabel} <span aria-hidden="true">→</span></button>` : ''}
           ${reviewNext}
         </div>
       </div>
@@ -792,7 +834,7 @@
     const views = {
       home, stages: () => pageHead('스테이지', '스테이지마다 100단어 · 라운드마다 10단어.') +
         `<div class="stage-cards all-stages">${stages.map(stageCard).join('')}</div>`,
-      stage: stageView, study, quiz, result, library: libraryView, mistakes: mistakesView, studio: studioView,
+      stage: stageView, quizzes: quizzesView, study, quiz, result, library: libraryView, mistakes: mistakesView, studio: studioView,
     };
     main.innerHTML = views[page]();
     const translation = main.querySelector('[data-translation]');
@@ -917,13 +959,16 @@
     else if (run.auto.status === 'off' && data.settings.autoplay) pronounce(word, { report: false });
   }
 
-  function begin(round, wordList = round.words, { play = false, resume = false, review = false, auto = false, srs = false, stageRun, startAt } = {}) {
+  function begin(round, wordList = round.words, { play = false, resume = false, review = false, auto = false, srs = false, stageRun, startAt, quizMenu = false } = {}) {
     const start = startAt ?? (resume ? Math.min(round.words.length - 1, data.positions[round.id] || 0) : 0);
-    run = { round, words: wordList, index: start, revealAt: performance.now() + translationDelay, auto: { status: auto ? 'playing' : 'off', ticket: 0, step: 0, offset: 0 }, review, srs, stageRun };
+    run = { round, words: wordList, index: start, revealAt: performance.now() + translationDelay, auto: { status: auto ? 'playing' : 'off', ticket: 0, step: 0, offset: 0 }, review, srs, stageRun, quizMenu };
     if (!review) {
       stageIndex = round.stage;
-      data.lastByCourse[data.course] = round.id;
-      save();
+      // 퀴즈 메뉴에서 푼 지난 라운드가 '이어서 학습' 위치를 바꾸지 않게 한다.
+      if (!quizMenu) {
+        data.lastByCourse[data.course] = round.id;
+        save();
+      }
     }
     if (play) beginQuiz();
     else {
@@ -975,7 +1020,7 @@
     run.bestCombo = 0;
     run.quizAdvance = { enabled: true, deadline: null, remaining: data.settings.quizLimit * 1000 };
     run.questions = shuffle(run.words).map((word, index) => buildQuestion(word, index, run.words));
-    if (!run.review) {
+    if (!run.review && !run.quizMenu) {
       delete data.positions[run.round.id];
       save();
     }
@@ -1142,14 +1187,14 @@
       setPage('stage');
     },
     'all-stages': () => setPage('stages'),
-    'exit-practice': () => setPage(run.srs ? 'home' : run.review ? 'mistakes' : 'stage'),
+    'exit-practice': () => setPage(run.srs ? 'home' : run.review ? 'mistakes' : run.quizMenu ? 'quizzes' : 'stage'),
     learn: button => {
       if (button.dataset.nonstop) { data.settings.continuous = true; save(); }
       begin(byRound.get(button.dataset.round), undefined, {
         resume: Boolean(button.dataset.resume), auto: Boolean(button.dataset.auto),
       });
     },
-    play: button => begin(byRound.get(button.dataset.round), undefined, { play: true }),
+    play: button => begin(byRound.get(button.dataset.round), undefined, { play: true, quizMenu: Boolean(button.dataset.quiz) }),
     prev: () => { if (run.index > 0) showCard(run.index - 1); },
     'study-next': () => advanceCard(),
     auto: () => {
