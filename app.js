@@ -75,6 +75,7 @@
 
   let page = 'home';
   let stageIndex = 0;
+  let quizFocus = null; // 진행 띠에서 골라 들어온 퀴즈 스테이지
   let run = null;
   let timer;
   let translationTimer;
@@ -360,23 +361,32 @@
   const originalId = word => word.audioId || word.id;
   const uniqueWords = new Set([...byWord.values()].map(originalId)).size;
 
-  // 모든 화면 위에 고정되는 진행 띠: 스테이지별 진행(누르면 바로가기)과 학습한 단어 수.
+  // 모든 화면 위에 고정되는 띠: 단어 상황과 퀴즈 상황을 스테이지별로 나란히 보여준다. 누르면 바로가기.
   function progressStrip() {
     const practicing = ['study', 'quiz', 'result'].includes(page) && run?.round;
-    const active = practicing ? run.round.stage : page === 'stage' ? stageIndex : recommendedRound().stage;
-    const seenIn = stage => stage.rounds.reduce((sum, round) => sum + round.words.filter(word => data.seen[word.id]).length, 0);
-    const counts = stages.map(seenIn);
-    const done = counts.reduce((sum, count) => sum + count, 0);
-    const percent = Math.floor(done / words.length * 1000) / 10;
-    const overall = new Set(Object.keys(data.seen).filter(id => byWord.has(id)).map(id => originalId(byWord.get(id)))).size;
+    const quizzing = page === 'quizzes' || (['quiz', 'result'].includes(page) && Boolean(run?.round));
+    const active = practicing ? run.round.stage : page === 'stage' ? stageIndex : quizFocus !== null ? quizFocus
+      : ((page === 'quizzes' && nextQuiz()) || recommendedRound()).stage;
     const number = value => value.toLocaleString('ko');
-    const segments = stages.map((stage, index) => {
-      const info = `${safe(stage.title)} · ${counts[index]}/100단어`;
-      return `<button class="strip-stage${index === active ? ' current' : ''}${stageClears(stage) === stage.rounds.length ? ' clear' : ''}" data-action="stage" data-index="${index}"${index === active ? ' aria-current="true"' : ''} aria-label="스테이지 ${index + 1} 바로가기: ${info}" title="${info}"><i><b style="width:${counts[index]}%"></b></i><small>S${index + 1}</small></button>`;
-    }).join('');
-    return `<strong class="strip-title">진행 상황</strong>
-      <div class="strip-stages" role="group" aria-label="스테이지 바로가기">${segments}</div>
-      <div class="strip-total"><strong>${number(done)} / ${number(words.length)}단어 <em>${percent}%</em></strong><small>전체 코스 ${number(overall)} / ${number(uniqueWords)}단어</small></div>`;
+    const rate = (value, total) => Math.floor(value / total * 1000) / 10;
+    const counts = stages.map(stage => stage.rounds.reduce((sum, round) => sum + round.words.filter(word => data.seen[word.id]).length, 0));
+    const done = counts.reduce((sum, count) => sum + count, 0);
+    const passed = rounds.filter(cleared).length;
+    const overall = new Set(Object.keys(data.seen).filter(id => byWord.has(id)).map(id => originalId(byWord.get(id)))).size;
+    const bars = (kind, label, action, current, fill, info) => `<div class="strip-bars ${kind}" role="group" aria-label="${label} 바로가기">${stages.map((stage, index) => {
+      const here = current && index === active;
+      const text = `S${index + 1} ${safe(stage.title)} · ${info(stage, index)}`;
+      return `<button class="strip-stage${here ? ' current' : ''}" data-action="${action}" data-index="${index}"${here ? ' aria-current="true"' : ''} aria-label="${label} ${text}" title="${text}"><i><b style="width:${fill(stage, index)}%"></b></i></button>`;
+    }).join('')}</div>`;
+    const total = (value, all, unit) => `<strong class="strip-total">${number(value)} / ${number(all)}<span class="wide">${unit}</span> <em class="wide">${rate(value, all)}%</em></strong>`;
+    return `<strong class="strip-title">단어<span class="wide"> 상황</span></strong>
+      ${bars('words', '단어', 'stage', !quizzing, (stage, index) => counts[index], (stage, index) => `${counts[index]}/100단어 학습`)}
+      ${total(done, words.length, '단어')}
+      <strong class="strip-title">퀴즈<span class="wide"> 상황</span></strong>
+      ${bars('quizzes', '퀴즈', 'quiz-stage', quizzing, stage => stageClears(stage) * 10, stage => `${stageClears(stage)}/10라운드 통과`)}
+      ${total(passed, rounds.length, '라운드')}
+      <div class="strip-labels" aria-hidden="true">${stages.map((stage, index) => `<span${index === active ? ' class="current"' : ''}>S${index + 1}</span>`).join('')}</div>
+      <small class="strip-overall">전체<span class="wide"> 코스</span> ${number(overall)} / ${number(uniqueWords)}<span class="wide">단어</span></small>`;
   }
 
   function recommendedRound() {
@@ -394,6 +404,7 @@
     if (target !== 'studio') studio.playing = false;
     if (target === 'studio' && page !== 'studio') studio.revealAt = performance.now() + translationDelay;
     page = target;
+    quizFocus = null;
     render();
     if (focus) {
       window.scrollTo({ top: 0 });
@@ -575,7 +586,7 @@
         ${meter(tally('clear'), rounds.length, '퀴즈 통과 라운드')}
         <div class="quiz-legend"><span class="clear">통과 ${tally('clear')}</span><span class="ready">풀 차례 ${tally('ready')}</span><span class="retry">재도전 ${tally('retry')}</span><span class="later">학습 전 ${tally('later')}</span></div>
       </section>
-      <div class="quiz-stages">${stages.map(stage => `<section class="quiz-stage panel" aria-label="스테이지 ${stage.number} 퀴즈">
+      <div class="quiz-stages">${stages.map(stage => `<section id="quiz-stage-${stage.number - 1}" class="quiz-stage panel${quizFocus === stage.number - 1 ? ' current' : ''}" aria-label="스테이지 ${stage.number} 퀴즈">
         <div class="quiz-stage-head"><h2><span>S${stage.number}</span> ${safe(stage.title)}</h2><small>통과 ${stageClears(stage)}/10</small></div>
         <div class="quiz-chips">${stage.rounds.map(chip).join('')}</div></section>`).join('')}</div>`;
   }
@@ -1185,6 +1196,12 @@
       stageIndex = Number(button.dataset.index);
       window.RALLY_PRONUNCIATION.preload(stages[stageIndex].audioBank).catch(() => {});
       setPage('stage');
+    },
+    'quiz-stage': button => {
+      setPage('quizzes');
+      quizFocus = Number(button.dataset.index);
+      render();
+      main.querySelector(`#quiz-stage-${button.dataset.index}`).scrollIntoView({ block: 'start' });
     },
     'all-stages': () => setPage('stages'),
     'exit-practice': () => setPage(run.srs ? 'home' : run.review ? 'mistakes' : run.quizMenu ? 'quizzes' : 'stage'),
