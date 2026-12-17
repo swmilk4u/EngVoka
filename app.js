@@ -353,6 +353,26 @@
   }
   const reviewed = () => words.filter(word => data.seen[word.id]).length;
 
+  // 코스마다 다시 나오는 복습 단어는 원래 단어(audioId)로 묶어 한 번만 센다.
+  const originalId = word => word.audioId || word.id;
+  const uniqueWords = new Set([...byWord.values()].map(originalId)).size;
+
+  // 모든 화면 위에 고정되는 진행 띠: 지금 위치, 스테이지별 진행, 학습한 단어 수.
+  function progressStrip() {
+    const practicing = ['study', 'quiz', 'result'].includes(page) && run?.round;
+    const current = practicing ? run.round : recommendedRound();
+    const seenIn = stage => stage.rounds.reduce((sum, round) => sum + round.words.filter(word => data.seen[word.id]).length, 0);
+    const counts = stages.map(seenIn);
+    const done = counts.reduce((sum, count) => sum + count, 0);
+    const percent = Math.floor(done / words.length * 1000) / 10;
+    const overall = new Set(Object.keys(data.seen).filter(id => byWord.has(id)).map(id => originalId(byWord.get(id)))).size;
+    const number = value => value.toLocaleString('ko');
+    const segments = stages.map((stage, index) => `<span class="strip-stage${index === current.stage ? ' current' : ''}${stageClears(stage) === stage.rounds.length ? ' clear' : ''}" title="STAGE ${pad(index + 1)} ${safe(stage.title)} · ${counts[index]}/100단어"><i><b style="width:${counts[index]}%"></b></i><small>${index + 1}</small></span>`).join('');
+    return `<div class="strip-place"><strong>STAGE ${pad(current.stage + 1)} <span>·</span> ROUND ${pad(current.index + 1)}</strong><small>이 스테이지 ${counts[current.stage]}/100단어</small></div>
+      <div class="strip-stages" role="img" aria-label="TOEIC ${data.course} 코스 10개 스테이지 중 ${current.stage + 1}번째, 학습한 단어 ${percent}%">${segments}</div>
+      <div class="strip-total"><strong>${number(done)} / ${number(words.length)}단어 <em>${percent}%</em></strong><small>전체 코스 ${number(overall)} / ${number(uniqueWords)}단어</small></div>`;
+  }
+
   function recommendedRound() {
     const last = byRound.get(data.lastByCourse[data.course]);
     const recent = last?.course === data.course ? last : rounds[0];
@@ -379,6 +399,7 @@
     const active = page === 'stage' || (['study', 'quiz', 'result'].includes(page) && !run?.review)
       ? 'stages' : ['study', 'quiz', 'result'].includes(page) ? run?.srs ? 'home' : 'mistakes' : page;
     document.querySelector('#page-label').textContent = labels[page];
+    document.querySelector('#progress-strip').innerHTML = progressStrip();
     document.querySelector('#course-goal').textContent = `TOEIC ${data.course}`;
     for (const button of document.querySelectorAll('.course-switch [data-course]')) {
       button.setAttribute('aria-pressed', button.dataset.course === data.course);

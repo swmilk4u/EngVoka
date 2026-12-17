@@ -16,9 +16,10 @@ function load({ today = '2026-12-13', store: initial = null, pronunciation } = {
   const main = new Proxy({ innerHTML: '', querySelector: sel => sel === '[data-translation]' ? null : any() }, {
     get: (t, k) => k in t ? t[k] : any(), set: (t, k, v) => { t[k] = v; return true; },
   });
+  const strip = { innerHTML: '' };
   const handlers = {};
   const document = {
-    querySelector: sel => sel === '#main' ? main : any(),
+    querySelector: sel => sel === '#main' ? main : sel === '#progress-strip' ? strip : any(),
     querySelectorAll: () => [], getElementById: () => any(),
     addEventListener: (type, fn) => { handlers[type] = fn; }, hidden: false,
   };
@@ -78,6 +79,7 @@ function load({ today = '2026-12-13', store: initial = null, pronunciation } = {
   return {
     ctx, main, store, click, handlers, runTimers,
     html: () => main.innerHTML,
+    strip: () => strip.innerHTML,
     data: () => JSON.parse(store['word-rally-v1'] || '{}'),
   };
 }
