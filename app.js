@@ -352,19 +352,22 @@
   const originalId = word => word.audioId || word.id;
   const uniqueWords = new Set([...byWord.values()].map(originalId)).size;
 
-  // 모든 화면 위에 고정되는 진행 띠: 지금 위치, 스테이지별 진행, 학습한 단어 수.
+  // 모든 화면 위에 고정되는 진행 띠: 스테이지별 진행(누르면 바로가기)과 학습한 단어 수.
   function progressStrip() {
     const practicing = ['study', 'quiz', 'result'].includes(page) && run?.round;
-    const current = practicing ? run.round : recommendedRound();
+    const active = practicing ? run.round.stage : page === 'stage' ? stageIndex : recommendedRound().stage;
     const seenIn = stage => stage.rounds.reduce((sum, round) => sum + round.words.filter(word => data.seen[word.id]).length, 0);
     const counts = stages.map(seenIn);
     const done = counts.reduce((sum, count) => sum + count, 0);
     const percent = Math.floor(done / words.length * 1000) / 10;
     const overall = new Set(Object.keys(data.seen).filter(id => byWord.has(id)).map(id => originalId(byWord.get(id)))).size;
     const number = value => value.toLocaleString('ko');
-    const segments = stages.map((stage, index) => `<span class="strip-stage${index === current.stage ? ' current' : ''}${stageClears(stage) === stage.rounds.length ? ' clear' : ''}" title="STAGE ${pad(index + 1)} ${safe(stage.title)} · ${counts[index]}/100단어"><i><b style="width:${counts[index]}%"></b></i><small>${index + 1}</small></span>`).join('');
-    return `<div class="strip-place"><strong>STAGE ${pad(current.stage + 1)} <span>·</span> ROUND ${pad(current.index + 1)}</strong><small>이 스테이지 ${counts[current.stage]}/100단어</small></div>
-      <div class="strip-stages" role="img" aria-label="TOEIC ${data.course} 코스 10개 스테이지 중 ${current.stage + 1}번째, 학습한 단어 ${percent}%">${segments}</div>
+    const segments = stages.map((stage, index) => {
+      const info = `${safe(stage.title)} · ${counts[index]}/100단어`;
+      return `<button class="strip-stage${index === active ? ' current' : ''}${stageClears(stage) === stage.rounds.length ? ' clear' : ''}" data-action="stage" data-index="${index}"${index === active ? ' aria-current="true"' : ''} aria-label="스테이지 ${index + 1} 바로가기: ${info}" title="${info}"><i><b style="width:${counts[index]}%"></b></i><small>S${index + 1}</small></button>`;
+    }).join('');
+    return `<strong class="strip-title">진행 상황</strong>
+      <div class="strip-stages" role="group" aria-label="스테이지 바로가기">${segments}</div>
       <div class="strip-total"><strong>${number(done)} / ${number(words.length)}단어 <em>${percent}%</em></strong><small>전체 코스 ${number(overall)} / ${number(uniqueWords)}단어</small></div>`;
   }
 
