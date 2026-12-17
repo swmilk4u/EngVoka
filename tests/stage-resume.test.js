@@ -3,11 +3,12 @@ const day = '2026-12-12';
 const stage = load().ctx.RALLY_STAGES[7];
 const words = stage.rounds.flatMap(round => round.words);
 const seen = count => Object.fromEntries(words.slice(0, count).map(word => [word.id, day]));
-const open = store => { const app = load({ store: { course: '700', ...store } }); app.click({ action: 'stage', index: '7' }); return app; };
+// 스테이지를 끝까지 이어 듣는 '단어만' 모드에서 확인한다.
+const open = store => { const app = load({ store: { course: '700', settings: { continuous: true }, ...store } }); app.click({ action: 'stage', index: '7' }); return app; };
 const at = app => /<span>(STAGE[^<]+)<\/span>/.exec(app.html())?.[1];
 
 let app = open({ seen: seen(74) });
-check('이어서 듣기 위치 안내', /ROUND 08 · 5번째 단어부터 이어서/.test(app.html()) && /이어서 듣기/.test(app.html()));
+check('이어서 듣기 위치 안내', /ROUND 08 · 5번째 단어부터/.test(app.html()) && /이어서 듣기/.test(app.html()));
 app.click({ action: 'stage-auto', index: '7' });
 check('안 본 첫 단어부터 시작', at(app) === 'STAGE 08 · ROUND 08 · 스테이지 자동 75/100', at(app));
 
@@ -16,7 +17,7 @@ app.click({ action: 'stage-auto', index: '7', restart: '1' });
 check('처음부터를 누르면 1번째 단어', /ROUND 01 · 스테이지 자동 1\/100/.test(at(app)), at(app));
 
 app = open({});
-check('새 스테이지는 기존 버튼', /100단어 자동 학습/.test(app.html()) && !/처음부터/.test(app.html()));
+check('새 스테이지는 시작 버튼', /자동 학습 시작/.test(app.html()) && !/처음부터/.test(app.html()));
 app.click({ action: 'stage-auto', index: '7' });
 check('새 스테이지는 처음부터', /자동 1\/100/.test(at(app)), at(app));
 
