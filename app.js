@@ -329,6 +329,10 @@
   const roundSeen = round => round.words.filter(word => data.seen[word.id]).length;
   const stageSeen = stage => stage.rounds.reduce((sum, round) => sum + roundSeen(round), 0);
   const stageClears = stage => stage.rounds.filter(cleared).length;
+  // 퀴즈를 끝까지 풀었지만 아직 통과하지 못한 라운드. 막대에서 통과(진한 색) 뒤에 연한 색으로 잇는다.
+  const tried = round => data.rounds[round.id] !== undefined && !cleared(round);
+  const stageTries = stage => stage.rounds.filter(tried).length;
+  const triedBar = percent => percent ? `<b class="tried" style="width:${percent}%"></b>` : '';
   // 화면에는 통과 / 미통과로만 보여준다. 미통과는 안에서 재도전(retry) / 단어를 다 봄(ready) / 학습 전(later)으로 나눈다.
   const quizState = round => cleared(round) ? 'clear' : data.rounds[round.id] !== undefined ? 'retry'
     : round.words.every(word => data.seen[word.id]) ? 'ready' : 'later';
@@ -375,17 +379,17 @@
     const done = counts.reduce((sum, count) => sum + count, 0);
     const passed = rounds.filter(cleared).length;
     const overall = new Set(Object.keys(data.seen).filter(id => byWord.has(id)).map(id => originalId(byWord.get(id)))).size;
-    const bars = (kind, label, action, current, fill, info) => `<div class="strip-bars ${kind}" role="group" aria-label="${label} 바로가기">${stages.map((stage, index) => {
+    const bars = (kind, label, action, current, fill, info, light = () => 0) => `<div class="strip-bars ${kind}" role="group" aria-label="${label} 바로가기">${stages.map((stage, index) => {
       const here = current && index === active;
       const text = `S${index + 1} ${safe(stage.title)} · ${info(stage, index)}`;
-      return `<button class="strip-stage${here ? ' current' : ''}" data-action="${action}" data-index="${index}"${here ? ' aria-current="true"' : ''} aria-label="${label} ${text}" title="${text}"><i><b style="width:${fill(stage, index)}%"></b></i></button>`;
+      return `<button class="strip-stage${here ? ' current' : ''}" data-action="${action}" data-index="${index}"${here ? ' aria-current="true"' : ''} aria-label="${label} ${text}" title="${text}"><i><b style="width:${fill(stage, index)}%"></b>${triedBar(light(stage))}</i></button>`;
     }).join('')}</div>`;
     const total = (value, all, unit) => `<strong class="strip-total">${number(value)} / ${number(all)}<span class="wide">${unit}</span> <em class="wide">${rate(value, all)}%</em></strong>`;
     return `<strong class="strip-title">단어<span class="wide"> 상황</span></strong>
       ${bars('words', '단어', 'stage', !quizzing, (stage, index) => counts[index], (stage, index) => `${counts[index]}/100단어 학습`)}
       ${total(done, words.length, '단어')}
       <strong class="strip-title">퀴즈<span class="wide"> 상황</span></strong>
-      ${bars('quizzes', '퀴즈', 'quiz-stage', quizzing, stage => stageClears(stage) * 10, stage => `${stageClears(stage)}/10라운드 통과`)}
+      ${bars('quizzes', '퀴즈', 'quiz-stage', quizzing, stage => stageClears(stage) * 10, stage => `${stageClears(stage)}/10라운드 통과${stageTries(stage) ? `, ${stageTries(stage)}라운드는 풀었지만 미통과` : ''}`, stage => stageTries(stage) * 10)}
       ${total(passed, rounds.length, '라운드')}
       <div class="strip-labels" aria-hidden="true">${stages.map((stage, index) => `<span${index === active ? ' class="current"' : ''}>S${index + 1}</span>`).join('')}</div>
       <small class="strip-overall">전체<span class="wide"> 코스</span> ${number(overall)} / ${number(uniqueWords)}<span class="wide">단어</span></small>`;
@@ -463,8 +467,8 @@
 
   // 스테이지별 단어·퀴즈 진행 막대 두 줄.
   function stageProgress(stage) {
-    const row = (kind, label, value, max) => `<span class="stage-progress-row ${kind}"><span>${label}</span><i><b style="width:${value / max * 100}%"></b></i><span>${value}/${max}</span></span>`;
-    return `<span class="stage-progress">${row('words', '단어', stageSeen(stage), 100)}${row('quizzes', '퀴즈', stageClears(stage), 10)}</span>`;
+    const row = (kind, label, value, max, light = 0) => `<span class="stage-progress-row ${kind}"><span>${label}</span><i><b style="width:${value / max * 100}%"></b>${triedBar(light / max * 100)}</i><span>${value}/${max}</span></span>`;
+    return `<span class="stage-progress">${row('words', '단어', stageSeen(stage), 100)}${row('quizzes', '퀴즈', stageClears(stage), 10, stageTries(stage))}</span>`;
   }
 
   // 학습 모드: continuous가 켜져 있으면 '단어만', 꺼져 있으면 '10단어 + 퀴즈'.
@@ -606,8 +610,8 @@
           ${next ? `<button class="button" data-action="play" data-quiz="1" data-round="${next.id}">다음 퀴즈: S${next.stage + 1} R${next.index + 1} <span aria-hidden="true">→</span></button>`
             : tally('clear') === rounds.length ? '<span>모든 퀴즈를 통과했어요</span>'
             : '<button class="button secondary" data-nav="home">단어 먼저 학습하기</button>'}</div>
-        ${meter(tally('clear'), rounds.length, '퀴즈 통과 라운드')}
-        <div class="quiz-legend"><span class="clear">통과 ${tally('clear')}</span><span class="unpassed">미통과 ${rounds.length - tally('clear')}</span></div>
+        <div class="quiz-bar" role="progressbar" aria-label="퀴즈 통과 라운드" aria-valuemin="0" aria-valuemax="${rounds.length}" aria-valuenow="${tally('clear')}"><b style="width:${tally('clear') / rounds.length * 100}%"></b>${triedBar(tally('retry') / rounds.length * 100)}</div>
+        <div class="quiz-legend"><span class="clear">통과 ${tally('clear')}</span><span class="unpassed">미통과 ${rounds.length - tally('clear')}</span>${tally('retry') ? `<span class="tried">풀었지만 미통과 ${tally('retry')}</span>` : ''}</div>
       </section>
       <div class="quiz-stages">${stages.map(stage => `<section id="quiz-stage-${stage.number - 1}" class="quiz-stage panel${quizFocus === stage.number - 1 ? ' current' : ''}" aria-label="스테이지 ${stage.number} 퀴즈">
         <div class="quiz-stage-head"><h2><span>S${stage.number}</span> ${safe(stage.title)}</h2><small>통과 ${stageClears(stage)}/10</small></div>

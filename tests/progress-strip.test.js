@@ -48,6 +48,8 @@ app = load({ store: { course: '700', seen, rounds: { ...passed, '1-1': 7 } } });
 check('통과한 라운드만 센다', /3 \/ 100 라운드 3%/.test(text(app)), text(app));
 const quizRow = () => /strip-bars quizzes[\s\S]*?<\/div>/.exec(app.strip())[0];
 check('S2 퀴즈 막대 30%', /data-action="quiz-stage" data-index="1"[^>]*><i><b style="width:30%"/.test(quizRow()), quizRow());
+check('풀었지만 미통과인 라운드는 연한 막대', /data-index="0"[^>]*><i><b style="width:0%"><\/b><b class="tried" style="width:10%">/.test(quizRow()), quizRow());
+check('통과만 있으면 연한 막대 없음', quizRow().match(/class="tried"/g)?.length === 1, quizRow());
 check('평소에는 단어 줄을 강조', !/current/.test(quizRow()));
 app.click({ action: 'quiz-stage', index: '1' });
 check('퀴즈 칸을 누르면 퀴즈 목록', /id="quiz-stage-1"/.test(app.html()) && /strip-stage current" data-action="quiz-stage" data-index="1"/.test(quizRow()) && /quiz-stage panel current/.test(app.html()));
