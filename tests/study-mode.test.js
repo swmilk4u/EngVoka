@@ -58,6 +58,6 @@ const solve = (app, round) => {
   check('스테이지 카드에 단어와 퀴즈 진행', /단어 14\/100 퀴즈 1\/10/.test(card), card);
   app.click({ action: 'stage', index: '0' });
   const text = app.html().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  check('라운드마다 단어와 퀴즈 상태', /단어 10\/10 퀴즈 통과 ✓ 9\/10/.test(text) && /단어 4\/10 퀴즈 학습 전/.test(text), text.slice(0, 600));
+  check('라운드마다 단어와 퀴즈 상태', /단어 10\/10 퀴즈 통과 ✓ 9\/10/.test(text) && /단어 4\/10 퀴즈 미통과 학습 전/.test(text), text.slice(0, 600));
   check('스테이지 화면에도 토글', /mode-toggle/.test(app.html()));
 })();

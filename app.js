@@ -329,7 +329,7 @@
   const roundSeen = round => round.words.filter(word => data.seen[word.id]).length;
   const stageSeen = stage => stage.rounds.reduce((sum, round) => sum + roundSeen(round), 0);
   const stageClears = stage => stage.rounds.filter(cleared).length;
-  // 퀴즈 상태: 통과 / 재도전(풀었지만 8개 미만) / 풀 차례(단어는 다 봄) / 학습 전.
+  // 화면에는 통과 / 미통과로만 보여준다. 미통과는 안에서 재도전(retry) / 단어를 다 봄(ready) / 학습 전(later)으로 나눈다.
   const quizState = round => cleared(round) ? 'clear' : data.rounds[round.id] !== undefined ? 'retry'
     : round.words.every(word => data.seen[word.id]) ? 'ready' : 'later';
   // after 다음 순서부터 찾아, 아직 통과하지 못한 퀴즈 중 풀 수 있는 것을 고른다.
@@ -434,9 +434,7 @@
     const count = mistakes().length;
     document.querySelector('#nav-mistakes').hidden = !count;
     document.querySelector('#nav-mistakes').textContent = count;
-    const ready = rounds.filter(round => quizState(round) !== 'clear' && quizState(round) !== 'later').length;
-    document.querySelector('#nav-quizzes').hidden = !ready;
-    document.querySelector('#nav-quizzes').textContent = ready;
+    document.querySelector('#nav-quizzes').textContent = `통과 ${Math.floor(rounds.filter(cleared).length / rounds.length * 100)}%`;
     accountView();
   }
 
@@ -567,7 +565,7 @@
   function roundQuiz(round) {
     const state = quizState(round);
     const best = data.rounds[round.id];
-    const [label, note] = { clear: ['퀴즈 통과', `✓ ${best}/10`], retry: ['퀴즈 재도전', `${best}/10`], ready: ['퀴즈', '풀기'], later: ['퀴즈', '학습 전'] }[state];
+    const [label, note] = { clear: ['퀴즈 통과', `✓ ${best}/10`], retry: ['퀴즈 미통과', `${best}/10`], ready: ['퀴즈 미통과', '풀기'], later: ['퀴즈 미통과', '학습 전'] }[state];
     return `<button class="quiz-chip ${state}" data-action="play" data-round="${round.id}" aria-label="${safe(round.label)} ${label} ${note}"><strong>${label}</strong><small>${note}</small></button>`;
   }
 
@@ -599,8 +597,8 @@
     const chip = round => {
       const state = quizState(round);
       const best = data.rounds[round.id];
-      const status = { clear: `통과 ${best}/10`, retry: `재도전 ${best}/10`, ready: '풀 차례', later: '학습 전' }[state];
-      return `<button class="quiz-chip ${state}" data-action="play" data-quiz="1" data-round="${round.id}" aria-label="라운드 ${round.index + 1} ${safe(round.label)} 퀴즈, ${status}" title="${safe(round.label)} · ${status}"><strong>R${round.index + 1}</strong><small>${{ clear: `✓ ${best}`, retry: `${best}/10`, ready: '풀기', later: '–' }[state]}</small></button>`;
+      const status = { clear: `통과 ${best}/10`, retry: `미통과 ${best}/10`, ready: '미통과', later: '미통과, 단어 학습 전' }[state];
+      return `<button class="quiz-chip ${state}" data-action="play" data-quiz="1" data-round="${round.id}" aria-label="라운드 ${round.index + 1} ${safe(round.label)} 퀴즈, ${status}" title="${safe(round.label)} · ${status}"><strong>R${round.index + 1}</strong><small>${{ clear: `✓ ${best}/10`, retry: `${best}/10`, ready: '풀기', later: '학습 전' }[state]}</small></button>`;
     };
     return pageHead('퀴즈', '단어를 다 본 라운드부터 퀴즈로 확인하세요. 10문제 중 8개를 맞히면 통과예요.') + `
       <section class="quiz-summary panel" aria-label="퀴즈 진행 상황">
@@ -609,7 +607,7 @@
             : tally('clear') === rounds.length ? '<span>모든 퀴즈를 통과했어요</span>'
             : '<button class="button secondary" data-nav="home">단어 먼저 학습하기</button>'}</div>
         ${meter(tally('clear'), rounds.length, '퀴즈 통과 라운드')}
-        <div class="quiz-legend"><span class="clear">통과 ${tally('clear')}</span><span class="ready">풀 차례 ${tally('ready')}</span><span class="retry">재도전 ${tally('retry')}</span><span class="later">학습 전 ${tally('later')}</span></div>
+        <div class="quiz-legend"><span class="clear">통과 ${tally('clear')}</span><span class="unpassed">미통과 ${rounds.length - tally('clear')}</span></div>
       </section>
       <div class="quiz-stages">${stages.map(stage => `<section id="quiz-stage-${stage.number - 1}" class="quiz-stage panel${quizFocus === stage.number - 1 ? ' current' : ''}" aria-label="스테이지 ${stage.number} 퀴즈">
         <div class="quiz-stage-head"><h2><span>S${stage.number}</span> ${safe(stage.title)}</h2><small>통과 ${stageClears(stage)}/10</small></div>

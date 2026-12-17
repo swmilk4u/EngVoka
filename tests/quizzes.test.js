@@ -14,7 +14,7 @@ const state = (app, round) => new RegExp(`quiz-chip (\\w+)"[^>]*data-round="${ro
 let app = start();
 check('라운드 상태 4가지', [r1, r2, r3, r4].map(r => state(app, r)).join() === 'clear,retry,ready,later', [r1, r2, r3, r4].map(r => state(app, r)).join());
 check('퀴즈 칸 100개', app.html().match(/class="quiz-chip /g).length === 100);
-check('집계', /통과 1<.*풀 차례 1<.*재도전 1<.*학습 전 97</.test(app.html()));
+check('집계', /통과 1<\/span><span class="unpassed">미통과 99</.test(app.html()));
 check('다음 퀴즈는 통과 못 한 첫 라운드', /다음 퀴즈: S1 R2/.test(app.html()));
 
 app.click({ action: 'play', quiz: '1', round: r2.id });

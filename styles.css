@@ -441,8 +441,7 @@ html { scroll-padding-top: 96px; }
 .quiz-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; color: var(--muted); font-size: 12px; }
 .quiz-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 1px solid var(--line); border-radius: 3px; vertical-align: -1px; }
 .quiz-legend .clear::before { background: var(--pine); border-color: var(--pine); }
-.quiz-legend .ready::before { background: var(--lime); border-color: #b9cf55; }
-.quiz-legend .retry::before { background: #f5dccf; border-color: #dfab92; }
+.quiz-legend .unpassed::before { background: var(--lime); border-color: #b9cf55; }
 .quiz-stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
 .quiz-stage { padding: 14px 16px 16px; }
 .quiz-stage.current { border-color: var(--pine); box-shadow: 0 0 0 1px var(--pine); }
@@ -454,11 +453,10 @@ html { scroll-padding-top: 96px; }
 .quiz-chip { min-height: 46px; padding: 5px 2px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); }
 .quiz-chip strong, .quiz-chip small { display: block; line-height: 1.3; }
 .quiz-chip strong { font-size: 13px; }
-.quiz-chip small { font-size: 11px; }
+.quiz-chip small { font-size: 11px; white-space: nowrap; }
 .quiz-chip:hover { border-color: var(--pine); }
 .quiz-chip.clear { background: var(--pine); border-color: var(--pine); color: #fff; }
-.quiz-chip.ready { background: var(--lime); border-color: #b9cf55; color: var(--forest); }
-.quiz-chip.retry { background: #fbeee7; border-color: #dfab92; color: #8b4a35; }
+.quiz-chip.ready, .quiz-chip.retry, .quiz-chip.later { background: var(--lime); border-color: #b9cf55; color: var(--forest); }
 @media (max-width: 620px) { .quiz-stages { grid-template-columns: minmax(0, 1fr); } }
 /* 메뉴 6개가 한 줄에 들어가게 한다. */
 @media (max-width: 760px) {
@@ -500,3 +498,7 @@ html { scroll-padding-top: 96px; }
   .mode-toggle button { padding-inline: 8px; }
   .auto-panel .button.compact { padding-inline: 10px; }
 }
+/* 퀴즈 메뉴의 숫자는 경고가 아니라 할 일 안내라 차분한 색으로 둔다. */
+#nav-quizzes { background: #e3ecd9; color: var(--pine); }
+[aria-current="page"] > #nav-quizzes { background: #fff; }
+@media (max-width: 870px) { #nav-quizzes { display: none; } }
