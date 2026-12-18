@@ -11,6 +11,7 @@ check('전체 코스는 겹치는 단어를 뺀 1,900단어', /전체 코스 0 \
 
 const first = app.ctx.RALLY_STAGES[0].rounds[0];
 app.click({ action: 'learn', round: first.id });
+check('학습 머리말에 스테이지·라운드 제목', new RegExp(`<h1><small>ROUND 01</small> ${first.label}</h1><span>STAGE 01 ${app.ctx.RALLY_STAGES[0].title}</span>`).test(app.html()), /practice-title[^\n]+/.exec(app.html())?.[0]);
 check('카드를 보면 바로 1단어 증가', /1 \/ 1,000 단어 0\.1%/.test(text(app)), text(app));
 app.click({ action: 'study-next' });
 check('다음 카드에서 2단어', /2 \/ 1,000 단어 0\.2%/.test(text(app)) && /S1 [^"]+2\/100단어/.test(app.strip()), text(app));

@@ -76,6 +76,8 @@
   let page = 'home';
   let stageIndex = 0;
   let quizFocus = null; // 진행 띠에서 골라 들어온 퀴즈 스테이지
+  // 마우스를 실제로 움직인 문제. 화면이 바뀌어도 커서가 그 자리에 있으면 새 보기가 선택된 것처럼 보이므로, 움직이기 전까지는 강조하지 않는다.
+  let hoverQuestion = null;
   let run = null;
   let timer;
   let translationTimer;
@@ -624,7 +626,7 @@
     const length = run.words.length;
     return `<header class="practice-head">
       ${back('exit-practice', practiceBack())}
-      <div class="practice-title"><h1>${title}</h1><span>${run.review ? '오답 노트' : `STAGE ${pad(run.round.stage + 1)} · ROUND ${pad(run.round.index + 1)}${page === 'study' && run.stageRun !== undefined && data.settings.continuous ? ` · 스테이지 자동 ${run.round.index * 10 + run.index + 1}/100` : ''}`}</span></div>
+      <div class="practice-title"><h1>${title === run.round?.label ? `<small>ROUND ${pad(run.round.index + 1)}</small> ${title}` : title}</h1><span>${run.review ? '오답 노트' : `STAGE ${pad(run.round.stage + 1)} ${safe(stages[run.round.stage]?.title || '')}${page === 'study' && run.stageRun !== undefined && data.settings.continuous ? ` · 스테이지 자동 ${run.round.index * 10 + run.index + 1}/100` : ''}`}</span></div>
       <div class="practice-meta"><span>${position} / ${length}</span><span>${suffix}</span></div>
       ${meter(position, length, '라운드 진행률')}
       </header>`;
@@ -687,7 +689,7 @@
           <button class="button secondary compact" data-action="quiz-auto">${auto.enabled ? '일시 정지' : '타이머 재개'}</button>
         </div>`}</div>${prompt}
       ${mode === 'cloze' && !answered ? delayedTranslation(word.translation || word.ko, 'p', 'example') : ''}</div>
-      <div class="choices" aria-label="답 선택">${choices.map((option, i) => `
+      <div class="choices${hoverQuestion === run.questions[run.index] ? '' : ' rest'}" aria-label="답 선택">${choices.map((option, i) => `
         <button class="choice panel ${answered && option.id === word.id ? 'right' : answered && option.id === selected ? 'wrong' : ''}"
            data-action="answer" data-word="${option.id}" aria-disabled="${answered}">
            <span class="round-index" aria-hidden="true">${i + 1}</span><span lang="${englishChoice ? 'en' : 'ko'}">
@@ -1397,6 +1399,13 @@
     save();
     if (input.id === 'auto-continue' && ['home', 'stage', 'study'].includes(page)) render();
     else header();
+  });
+
+  document.addEventListener('pointermove', () => {
+    const question = page === 'quiz' && run?.questions?.[run.index];
+    if (!question || hoverQuestion === question) return;
+    hoverQuestion = question;
+    main.querySelector('.choices.rest')?.classList.remove('rest');
   });
 
   document.addEventListener('keydown', event => {

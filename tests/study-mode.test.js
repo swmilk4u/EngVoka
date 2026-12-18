@@ -2,7 +2,13 @@ const { load, check } = require('./harness');
 const day = '2026-12-12';
 const [s1, s2] = load().ctx.RALLY_STAGES;
 const [r1, r2] = s1.rounds;
-const at = app => /<span>(STAGE[^<]+)<\/span>/.exec(app.html())?.[1];
+// 머리말: 큰 제목에 ROUND 번호와 라운드 제목, 작은 줄에 STAGE 번호와 스테이지 제목.
+const at = app => {
+  const html = app.html();
+  const round = /<h1><small>(ROUND \d+)<\/small> /.exec(html)?.[1];
+  const stage = /<span>STAGE (\d+) [^<·]+?( · [^<]+)?<\/span>/.exec(html);
+  return stage && round && `STAGE ${stage[1]} · ${round}${stage[2] || ''}`;
+};
 const pressed = app => /data-mode="(\w+)" aria-pressed="true"/.exec(app.html())?.[1];
 const start = (continuous, click = { action: 'learn', round: r1.id }) => { const app = load({ store: { course: '700', settings: { continuous, autoplay: false } } }); app.click(click); return app; };
 const finish = app => { for (let i = 0; i < 10; i++) app.click({ action: 'study-next' }); };
