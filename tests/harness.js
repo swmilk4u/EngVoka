@@ -21,7 +21,7 @@ function load({ today = '2026-12-13', store: initial = null, pronunciation } = {
   const document = {
     querySelector: sel => sel === '#main' ? main : sel === '#progress-strip' ? strip : any(),
     querySelectorAll: () => [], getElementById: () => any(),
-    addEventListener: (type, fn) => { handlers[type] = fn; }, hidden: false,
+    addEventListener: (type, fn) => { const before = handlers[type]; handlers[type] = before ? event => { before(event); fn(event); } : fn; }, hidden: false,
   };
   const store = { 'word-rally-v1': initial ? JSON.stringify(initial) : null };
   const RealDate = Date;
@@ -32,7 +32,7 @@ function load({ today = '2026-12-13', store: initial = null, pronunciation } = {
   let nextId = 1;
   const timers = new Map();
   const ctx = {
-    document, console, Intl, JSON, Promise, Map, Set, Object, Array, String, Number, AbortController, setImmediate,
+    document, console, Intl, JSON, Promise, Map, Set, Object, Array, String, Number, AbortController, setImmediate, btoa,
     Math: Object.assign(Object.create(Math), { random: () => 0.99999 }),
     Date: FakeDate,
     setTimeout: (fn, ms = 0) => { const id = nextId++; timers.set(id, { fn, at: now + ms }); return id; },
@@ -48,7 +48,8 @@ function load({ today = '2026-12-13', store: initial = null, pronunciation } = {
           opts.signal?.addEventListener?.('abort', () => { listeners[type] = (listeners[type] || []).filter(f => f !== fn); });
         },
         removeAttribute() {}, pause() {},
-        play() { setImmediate(() => (listeners.ended || []).splice(0).forEach(fn => fn())); return Promise.resolve(); },
+        // 무음(쉬는 시간)은 화면이 켜져 있으면 가짜 시계의 타이머가, 꺼져 있으면 ended가 끝낸다.
+        play() { if (String(this.src).startsWith('data:audio/wav') && !document.hidden) return Promise.resolve(); setImmediate(() => (listeners.ended || []).splice(0).forEach(fn => fn())); return Promise.resolve(); },
       };
     },
   };
@@ -77,7 +78,7 @@ function load({ today = '2026-12-13', store: initial = null, pronunciation } = {
     }
   };
   return {
-    ctx, main, store, click, handlers, runTimers,
+    ctx, main, store, click, handlers, runTimers, flush,
     html: () => main.innerHTML,
     strip: () => strip.innerHTML,
     data: () => JSON.parse(store['word-rally-v1'] || '{}'),

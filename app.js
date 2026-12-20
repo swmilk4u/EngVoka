@@ -216,6 +216,58 @@
     speaker.removeAttribute('src');
   }
 
+  // 소리 없는 WAV(8kHz, 8bit). 화면이 꺼진 휴대폰은 소리가 끊기면 페이지를 재우므로 쉬는 시간도 재생으로 채운다.
+  const silences = new Map();
+  function silence(ms) {
+    if (!silences.has(ms)) {
+      const size = Math.round(ms * 8);
+      const int = (value, bytes) => Array.from({ length: bytes }, (_, i) => String.fromCharCode(value >>> (i * 8) & 255)).join('');
+      silences.set(ms, `data:audio/wav;base64,${btoa(`RIFF${int(36 + size, 4)}WAVEfmt ${int(16, 4)}${int(1, 2)}${int(1, 2)}${int(8000, 4)}${int(8000, 4)}${int(1, 2)}${int(8, 2)}data${int(size, 4)}${'\x80'.repeat(size)}`)}`);
+    }
+    return silences.get(ms);
+  }
+
+  // ms만큼 쉬고 next를 부른다. 타이머와 무음 재생 중 먼저 끝나는 쪽을 따른다.
+  function rest(ms, next) {
+    stopAudio();
+    clearTimeout(timer);
+    const events = new AbortController();
+    const cancel = () => { events.abort(); activeAudio = null; };
+    const done = () => {
+      if (events.signal.aborted) return;
+      cancel();
+      clearTimeout(timer);
+      next();
+    };
+    activeAudio = { finish: cancel };
+    timer = setTimeout(done, ms);
+    speaker.addEventListener('ended', done, { signal: events.signal });
+    // 100ms 단위로 올림해 같은 길이의 무음을 다시 쓴다.
+    speaker.src = silence(Math.max(100, Math.ceil(ms / 100) * 100));
+    speaker.playbackRate = 1;
+    speaker.play().catch(() => {});
+  }
+
+  // 잠금화면과 이어폰 버튼: 자동 학습 중인 단어를 보여주고 재생을 조작한다.
+  function updateMedia() {
+    const media = window.navigator?.mediaSession;
+    if (!media) return;
+    const status = page === 'study' ? run.auto.status : 'off';
+    const on = status !== 'off';
+    media.playbackState = on ? status : 'none';
+    const word = on ? run.words[run.index] : null;
+    media.metadata = word && window.MediaMetadata ? new window.MediaMetadata({ title: word.en, artist: word.ko, album: 'Word Rally' }) : null;
+    const controls = {
+      play: () => { if (run.auto.status === 'paused') actions.auto(); },
+      pause: () => { if (run.auto.status === 'playing') actions.auto(); },
+      previoustrack: () => actions.prev(),
+      nexttrack: () => advanceCard(),
+    };
+    for (const [type, control] of Object.entries(controls)) {
+      media.setActionHandler(type, on ? () => { if (page === 'study') control(); } : null);
+    }
+  }
+
   async function pronounce(word, { kind = 'word', rate = data.settings.rate, report = true, offset = 0, owner } = {}) {
     stopAudio();
     const sequence = audioSequence;
@@ -425,6 +477,7 @@
       ? 'stages' : ['study', 'quiz', 'result'].includes(page) ? run?.srs ? 'home' : 'mistakes' : page;
     document.querySelector('#page-label').textContent = labels[page];
     document.querySelector('#progress-strip').innerHTML = progressStrip();
+    updateMedia();
     document.querySelector('#course-goal').textContent = `TOEIC ${data.course}`;
     for (const button of document.querySelectorAll('.course-switch [data-course]')) {
       button.setAttribute('aria-pressed', button.dataset.course === data.course);
@@ -941,7 +994,7 @@
       const gap = data.settings.gap * 1000;
       const duration = word.translation ? Math.max(gap, run.revealAt + translationReadTime - performance.now()) : gap;
       updateAutoStatus(duration > gap ? '번역 확인 후 다음 카드' : `다음 카드까지 ${data.settings.gap}초`);
-      timer = setTimeout(() => { if (current()) advanceCard(); }, duration);
+      rest(duration, () => { if (current()) advanceCard(); });
       return;
     }
     const kind = steps[auto.step];
@@ -957,7 +1010,7 @@
     auto.step += 1;
     auto.offset = 0;
     if (auto.step < steps.length) {
-      timer = setTimeout(() => { if (current()) playStudy(); }, 350);
+      rest(350, () => { if (current()) playStudy(); });
     } else {
       playStudy();
     }
@@ -1062,6 +1115,12 @@
       save();
     }
     setPage('quiz');
+    // 화면이 꺼진 채 퀴즈에 도착하면 시간 초과로 틀리지 않게 멈춰 두고 기다린다.
+    if (document.hidden) {
+      pauseQuizAdvance();
+      render();
+      return;
+    }
     playQuestion();
     scheduleQuizAdvance();
   }
@@ -1434,10 +1493,7 @@
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
-    if (page === 'study' && run.auto.status === 'playing') {
-      pauseStudy();
-      render();
-    }
+    // 자동 학습은 화면이 꺼져도 계속 들려준다.
     if (page === 'quiz' && run.quizAdvance.deadline !== null) {
       pauseQuizAdvance();
       render();
